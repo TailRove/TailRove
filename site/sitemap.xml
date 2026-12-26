@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url><loc>https://tailrove.com/</loc></url>
+  <url><loc>https://tailrove.com/privacy/</loc></url>
+  <url><loc>https://tailrove.com/support/</loc></url>
+  <url><loc>https://tailrove.com/terms/</loc></url>
   <url>
     <loc>https://tailrove.com/watch/product-tour/</loc>
     <video:video>

@@ -226,9 +226,13 @@ for (const [i,f] of catalog.entries()) {
   output(dir + 'captions.vtt', captions(f));
 }
 assert.deepEqual(readdirSync('watch').filter(name => !name.startsWith('.')).sort(), catalog.map(f => f.slug).sort());
+const pages = ['/', '/privacy/', '/support/', '/terms/'];
+for (const path of pages) {
+  assert(read('.' + path + 'index.html').trim(), 'Missing sitemap page ' + path);
+}
 output('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
-  <url><loc>${home}/</loc></url>
+${pages.map(path => `  <url><loc>${home + path}</loc></url>`).join('\n')}
 ${catalog.map(entry).join('\n')}
 </urlset>
 `);

@@ -16,6 +16,12 @@ The viewer supports keyboard capture, text and link sharing, audio, multiple mon
 - [Latest stable release](https://github.com/mriverodorta/TailRove/releases/latest): Apple silicon disk image and matching SHA-256 file.
 - [Release history](https://raw.githubusercontent.com/mriverodorta/TailRove/main/CHANGELOG.md): Changes by version.
 
+## Support and policies
+
+- [Support](https://tailrove.com/support/): Mac setup, connection troubleshooting and help for iPhone and iPad development builds. The mobile app is not publicly available.
+- [Privacy policy](https://tailrove.com/privacy/): Session data, saved computers, LAN credentials, transfers, diagnostics and deletion.
+- [Terms and licenses](https://tailrove.com/terms/): Authorized use, the public Mac license, source and third-party notices.
+
 ## Use the viewer
 
 - [Full client documentation](https://raw.githubusercontent.com/mriverodorta/TailRove/main/README.md): Setup, permissions, commands, troubleshooting and source builds.

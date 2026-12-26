@@ -466,3 +466,13 @@ footer .support {
   .hero-intro .server-note { max-width:34ch; margin:8px auto 0 }
   .independent { text-align:center }
 }
+
+/* Keep help and policies together on the home and watch pages. */
+footer:has(.resources) { row-gap:12px }
+footer .resources {
+  display:flex; flex-wrap:wrap; gap:0 26px; flex-basis:100%;
+  padding-top:12px; border-top:1px solid var(--rule);
+}
+@media (max-width:960px) {
+  footer .resources { justify-content:center }
+}

@@ -65,12 +65,13 @@
         "image": "https://tailrove.com/assets/icon.png",
         "sameAs": "https://github.com/mriverodorta/TailRove",
         "applicationCategory": "UtilitiesApplication",
-        "softwareVersion": "1.8.0",
+        "softwareVersion": "1.9.0",
+        "fileSize": "10.2 MB",
         "operatingSystem": "macOS 14 or later",
         "processorRequirements": "Apple silicon (arm64)",
         "license": "https://github.com/mriverodorta/TailRove/blob/main/LICENSE",
         "installUrl": "https://tailrove.com/#install",
-        "downloadUrl": "https://github.com/mriverodorta/TailRove/releases/download/v1.8.0/TailRove-1.8.0-arm64.dmg",
+        "downloadUrl": "https://github.com/mriverodorta/TailRove/releases/download/v1.9.0/TailRove-1.9.0-arm64.dmg",
         "releaseNotes": "https://github.com/mriverodorta/TailRove/blob/main/CHANGELOG.md",
         "isAccessibleForFree": true,
         "offers": {
@@ -99,7 +100,7 @@
   </script>
   <script src="video/pitch-timing.js" defer></script>
   <script src="video/tutorials.js?v=1.8.0" defer></script>
-  <script src="app.js?v=1.8.0" defer></script>
+  <script src="app.js?v=1.9.0" defer></script>
 </head>
 <body>
 <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -126,7 +127,7 @@
     <a href="#whats-new">What’s new</a><a href="#tutorials">Tutorials</a><a href="#install">Setup</a><a href="#faq">FAQ</a>
     <a class="github" href="https://github.com/mriverodorta/TailRove">GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a>
     <a class="support" href="https://ko-fi.com/maikeldorta" rel="noreferrer" aria-label="Support the developer on Ko-fi" title="Support the developer on Ko-fi"><svg aria-hidden="true"><use href="#kofi"/></svg></a>
-    <a class="nav-download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.8.0/TailRove-1.8.0-arm64.dmg" hidden>Download<span> for Mac</span></a>
+    <a class="nav-download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.9.0/TailRove-1.9.0-arm64.dmg" hidden>Download<span> for Mac</span></a>
   </nav>
 </header>
 <main id="main">
@@ -135,16 +136,16 @@
       <h1><span>Your Mac,</span> wherever you are.</h1>
       <p>Bring your other Mac to the screen in front of you.<br>Or spread it across two.</p>
       <div class="hero-actions">
-        <a class="download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.8.0/TailRove-1.8.0-arm64.dmg"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
+        <a class="download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.9.0/TailRove-1.9.0-arm64.dmg"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
         <a id="playback" href="https://media.tailrove.com/web/videos/pitch.mp4" aria-description="AI narration and optional English captions">
           <svg aria-hidden="true"><use href="#play"/></svg><span>Play the tour</span> <time>3:36</time>
           <span class="dismiss"><svg aria-hidden="true"><use href="#close"/></svg>Close tour</span>
         </a>
       </div>
       <div class="requirements">
-        <span>1.8.0 · Apple silicon · macOS 14+ · 10.2 MB</span>
+        <span>1.9.0 · Apple silicon · macOS 14+ · 10.2 MB</span>
         <a href="#install">Verify the self-signed app</a>
-        <a href="https://github.com/mriverodorta/TailRove/tree/v1.8.0">Source code</a>
+        <a href="https://github.com/mriverodorta/TailRove/tree/v1.9.0">Source code</a>
       </div>
       <p class="server-note">Connect to <a href="#remote-setup">TailRemote Server</a> over Tailscale or a trusted LAN.</p>
     </div>
@@ -165,21 +166,22 @@
   <section id="whats-new" aria-labelledby="release-title">
     <div class="section split">
       <div>
-        <h2 id="release-title">A new name for your viewer.</h2>
+        <h2 id="release-title">What’s new in 1.9.0</h2>
         <div class="new-mark" aria-hidden="true">
           <img src="assets/icon.png" width="68" height="68" loading="lazy" alt="">
           <span>TailRove</span>
         </div>
-        <p>TailRemote Client is now <b>TailRove</b>. Your saved Macs and pairings stay with you. Keep using the same server on your other Mac.</p>
-        <a href="https://github.com/mriverodorta/TailRove/releases/tag/v1.8.0">What’s new in 1.8.0 <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <p>TailRove now works with the new discovery and input features in TailRemote Server 2.5.1. You can still connect to older hosts.</p>
+        <p><a href="#updates">Update from TailRove 1.8.0</a> or <a href="#migration">move from TailRemote Client</a>.</p>
+        <a href="https://github.com/mriverodorta/TailRove/releases/tag/v1.9.0">Read the release notes <svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="highlights">
-        <h3><a href="#migration">Moving from 1.7.2 or earlier? <svg aria-hidden="true"><use href="#next-icon"/></svg></a></h3>
-        <p>Quit the old viewer and install TailRove manually. The old updater can’t follow the new GitHub address.</p>
-        <h3><a href="#updates">Already on 1.8.0? <svg aria-hidden="true"><use href="#next-icon"/></svg></a></h3>
-        <p>Check for updates in the TailRove menu. If Finder still shows the old app name, there’s no need to reinstall.</p>
-        <h3><a href="#displays">One Mac, two desktops <svg aria-hidden="true"><use href="#next-icon"/></svg></a></h3>
-        <p>Add one virtual display to a Mac with a single screen. View both desktops together or put one on each monitor.</p>
+        <h3><a href="#device-identity">Recognize a saved Mac <svg aria-hidden="true"><use href="#next-icon"/></svg></a></h3>
+        <p>Discover can show LAN and Tailscale together. TailRove warns you if a different device ID appears at a saved address.</p>
+        <h3><a href="#pen-input">Tablet and keyboard input <svg aria-hidden="true"><use href="#next-icon"/></svg></a></h3>
+        <p>Draw with pressure and tilt on supported hosts. On compatible Macs, you can also <a href="#korean">switch between Korean and English</a> from the display menu.</p>
+        <h3><a href="#hdr">Move between HDR and SDR <svg aria-hidden="true"><use href="#next-icon"/></svg></a></h3>
+        <p>When you move the viewer between monitors, an idle session with one physical display can reconnect to match the new monitor.</p>
       </div>
     </div>
   </section>
@@ -206,6 +208,9 @@
           <p>Open <b>Discover</b> and double-click a Mac to connect. Only responding TailRemote Server hosts appear here.</p>
           <p>Choose <b>Save as Computer…</b> from the three-dot menu to keep both addresses. In the sidebar, green means reachable. Gray means checking or offline.</p>
           <p>Refresh Discover to check again. Select a saved computer to review its addresses and peer details.</p>
+          <h4 id="device-identity">Check a Mac after an address change</h4>
+          <p>TailRemote Server 2.5.1 can advertise LAN and Tailscale together through Bonjour. TailRove checks the local service against the Mac’s HTTPS details when available. If Tailscale is unavailable, the LAN service can appear separately.</p>
+          <p>A matching device ID helps you recognize a saved Mac at a new address. Check the address before pairing. A matching ID does not authorize a connection or transfer a saved passcode. If the ID at a saved address changes, verify the Mac and save a new profile. Older servers still use address and network checks.</p>
           <h4 id="session-checks">Check who’s connected</h4>
           <p>If someone else is connected, review the prompt before taking over. Reversing control requires separate approval over Tailscale. The viewer checks the session again before connecting.</p>
           <p>If the Mac has no display, you can approve a 1920 × 1080 virtual desktop. It stays available after you disconnect. If setup fails, reconnect and check the display list before trying again.</p>
@@ -220,13 +225,13 @@
         <article id="pair" data-films="pair">
           <h3>Pair on a trusted LAN</h3>
           <p>Enable <b>Direct Network</b> on the remote Mac. In the viewer, select the saved Mac and choose <b>Options → Pair with LAN…</b>.</p>
-          <p>Enter the passcode or paste the full Direct Network link. Its IP address and port must match the pairing window. The viewer reads the passcode locally without opening or saving the link. Keep the link private. Existing pairings still work.</p>
+          <p>Enter the passcode or paste the full Direct Network link. Its IP address and port must match the pairing window. The viewer reads the passcode locally without opening or saving the link. Keep the link private. TailRove keeps each LAN pairing’s authentication cookies separate.</p>
           <p>Direct Network uses unencrypted HTTP for setup and passcodes. By default, this also applies to clipboard data, file names and contents. You can <a href="#secure-transfers">require HTTPS for transfers</a>. On shared networks, choose <b>Use Tailscale Only</b>. <a href="#privacy">Review network safety</a>.</p>
           <p class="watch-link"><a href="/watch/lan-pairing/" aria-label="Watch with transcript — Pair a Mac on a trusted LAN">Watch with transcript</a></p>
         </article>
         <article id="routes" data-films="routes">
           <h3>Choose LAN or Tailscale</h3>
-          <p>The viewer prefers a paired Mac on a trusted LAN. If WebRTC stalls before video or controls arrive, the viewer can retry once. If LAN setup fails, it can fall back to Tailscale when available. Tailscale-only connections stay on Tailscale.</p>
+          <p>The viewer prefers a paired Mac on a trusted LAN. If WebRTC stalls before video or controls arrive, the viewer can retry once and start the network checks itself. If LAN setup fails, it can fall back to Tailscale when available. Tailscale-only connections stay on Tailscale.</p>
           <p>The toolbar shows <b>LAN</b> or <b>Tail</b> for the media route. Click a reading to see why it switched.</p>
           <p>On a shared network, choose <a href="#privacy">Use Tailscale Only</a> to keep setup and media on Tailscale.</p>
           <p class="watch-link"><a href="/watch/lan-or-tailscale/" aria-label="Watch with transcript — Choose LAN or Tailscale">Watch with transcript</a></p>
@@ -257,10 +262,14 @@
         </article>
         <article id="input" data-films="keyboard">
           <h3>Capture keyboard shortcuts</h3>
-          <p>When a display uses scaling, the viewer pauses mouse and keyboard input until it verifies that the picture matches the selected screen. The viewer keeps checking even after ten seconds. Input resumes automatically once the picture matches.</p>
+          <p>When a display uses scaling, the viewer pauses mouse and keyboard input until it verifies that the picture matches the selected screen. The toolbar explains the pause. You can open Connection details with assistive controls. The viewer keeps checking even after ten seconds. Input resumes automatically once the picture matches.</p>
           <p>System shortcuts stay local until you click the keyboard in the title bar or full-screen toolbar, or press <b>Control-Option-Shift-G</b>. On the viewing Mac, grant the client access under Privacy &amp; Security → Device Control and Data Access (Accessibility on earlier macOS versions).</p>
           <p>With capture on, Command-Tab and Command-Q go to the remote Mac. F20 sends the four Hyper modifiers by default. For a literal key, choose <b>Settings → Input → F20 during capture → Send F20</b>, then release and resume capture.</p>
           <p>Entering or leaving full screen turns capture off. Click the keyboard again to restart it. Change shortcuts in <b>Settings → Input</b>.</p>
+          <h4 id="pen-input">Draw with a tablet</h4>
+          <p>Connect a drawing tablet to the viewing Mac. Open <b>Connection details → Tablet input</b>. With <b>Native pen</b>, the viewer sends pressure, tilt, rotation and pen releases to the host. Each stroke stays on the display where it started. With <b>Pointer</b>, the tablet works like a mouse.</p>
+          <h4 id="korean">Switch between Korean and English</h4>
+          <p>On a Mac running TailRemote Server 2.5.1 or later, open the display menu and choose <b>Switch Korean / English · <span lang="ko">한/영</span></b>. With a Korean input source, the Lang1 key also switches languages. Other input sources keep their usual key mapping.</p>
           <h4 id="pointer">Cursor, zoom and mouse buttons</h4>
           <p>The viewer follows cursor shapes reported by the host. Pinch to zoom in remote apps that support magnification. If your mouse driver already handles back and forward, disable button forwarding under <b>Settings → Input → Mouse</b>.</p>
           <p>When you finish composing Unicode text, the viewer sends it through the remote input channel without using the clipboard.</p>
@@ -282,8 +291,8 @@
         </article>
         <article id="clipboard" data-films="clipboard">
           <h3>Copy and paste</h3>
-          <p>Copy text and links between Macs with Command-C and Command-V. Set each direction separately under <b>Privacy</b>. You can transfer up to 2 MiB of UTF-8 text. The viewer skips concealed and temporary clipboard items. If you see <b>Remote copy timed out</b>, press Command-C again on the remote Mac before pasting locally. A late response won’t replace anything you copied locally in the meantime.</p>
-          <p>The video shows the default text-only setup. To send HTML with plain text, turn on <b>Include formatting when pasting text</b> in Settings → Privacy. Plain text is the fallback. TailRemote Server 2.5.0 returns plain text when you copy from the remote Mac.</p>
+          <p>Copy text and links between Macs with Command-C and Command-V. Set each direction separately under <b>Privacy</b>. You can transfer up to 2 MiB of UTF-8 text. The viewer skips concealed and temporary items. It reads text and formatting together and can paste links even when the text field is empty. If you see <b>Remote copy timed out</b>, press Command-C again on the remote Mac before pasting locally. A late response won’t replace anything you copied locally in the meantime.</p>
+          <p>The video shows the default text-only setup. To send HTML with plain text, turn on <b>Include formatting when pasting text</b> in Settings → Privacy. Plain text is the fallback. The viewer receives remote text copies as plain text.</p>
           <h4 id="secure-transfers">Require HTTPS with LAN video</h4>
           <p>For a paired Mac with a saved Tailscale address, open <b>Settings → Privacy</b>. Turn on <b>Require HTTPS for clipboard and file requests</b> and reconnect. The viewer stops transfers if it cannot verify the session over Tailscale.</p>
           <p>LAN pairing and setup still send the passcode over HTTP. Choose <b>HTTPS setup · Direct media allowed</b> to protect setup too, or <a href="#privacy">Use Tailscale Only</a> to keep media on Tailscale as well.</p>
@@ -293,7 +302,7 @@
           <p><b>Check your selection.</b> If a file changes or another file replaces it, select it again and confirm. The viewer prepares one private temporary copy at a time. Keep enough free space on this Mac for the largest file. During a batch, the viewer rechecks the session and stops sending files if someone else takes control.</p>
           <p><b>Paste a file or screenshot.</b> Enable local paste, copy the item on this Mac and press Command-V in the viewer. Confirm the transfer. When the remote clipboard is ready, press Command-V again in the destination app.</p>
           <p><b>Download from remote Finder.</b> Enable remote copy, select up to 16 nonempty files and press Command-C. Choose a local folder and confirm. Save remote screenshots as files and compress folders first.</p>
-          <p>The progress sheet shows transfer speed and completed items. Cancel to stop remaining items. Retry restarts only the failed item. Before downloading, the viewer checks free space on both the destination drive and this Mac’s temporary storage. Downloads never overwrite existing files or open automatically.</p>
+          <p>The progress sheet shows transfer speed and completed items. Cancel to stop remaining items. Retry restarts only the failed item. Before downloading, the viewer checks free space on both the destination drive and this Mac’s temporary storage. The viewer verifies each download before making it available. Incomplete or canceled files stay out of the destination. Downloads never replace existing files or links and never open automatically.</p>
           <p class="watch-link"><a href="/watch/shared-clipboard/" aria-label="Watch with transcript — Copy and paste between Macs">Watch with transcript</a></p>
         </article>
         <article id="fullscreen" data-films="fit">
@@ -348,7 +357,7 @@
         </article>
         <article id="companion" data-films="windows">
           <h3>Move and resize windows</h3>
-          <p>Run TailRove 1.8.0 alongside the server on the remote Mac. <a href="https://github.com/mriverodorta/TailRove/tree/v1.8.0">View the matching source</a>. In Settings → Access, choose an approved viewer. Changing the viewer resets its permissions. Keep both Macs on Tailscale, even with LAN video. The server stays unchanged.</p>
+          <p>Run TailRove 1.9.0 alongside the server on the remote Mac. <a href="https://github.com/mriverodorta/TailRove/tree/v1.9.0">View the matching source</a>. In <b>Settings → Access</b>, choose an approved viewer. Changing the viewer resets its permissions. Keep both Macs on Tailscale, even with LAN video. The server stays unchanged.</p>
           <p>On the remote Mac, open <b>Settings → Access → Window Management</b>. Enable <b>Move windows on this Mac</b> and grant the client Accessibility access.</p>
           <p>For cross-display dragging and window restoration, enable <b>Allow workspace restore and cross-display dragging</b>. Grab Audio can stay off.</p>
           <p>Maximized windows resize to fit. Apps, full-screen windows and Spaces can restrict movement.</p>
@@ -384,17 +393,18 @@
           <p><b>Low Data</b> targets 30 FPS with a 3 Mbps cap. In Single view it also requests up to 1080p. Hosts that cannot confirm resizing keep the current picture size.</p>
           <p><b>Data Saver</b> targets 30 FPS at up to 5 Mbps. <b>Balanced</b> and <b>High Quality</b> target 60 FPS at up to 15 and 25 Mbps respectively. <b>Ultra</b> targets 120 FPS at up to 50 Mbps.</p>
           <p><b>Custom</b> lets you request 30, 60, 90 or 120 FPS and cap each stream at 1–50 Mbps. If the host rejects the request, the viewer can retry at 60 FPS. These targets are upper limits. Screen activity, capture, encoding, network conditions and your viewing Mac determine the delivered frame rate.</p>
-          <p><b>Automatic</b> lowers quality on each affected display during sustained congestion or processing delays. It can respond to sustained loss even below 10 FPS during active video. It ignores idle video and repeated samples. When the route changes, it measures the new route’s usual latency. Quality increases gradually as playback stabilizes, even with occasional latency spikes.</p>
+          <p><b>Automatic</b> lowers quality on each affected display during sustained congestion or processing delays. It can respond to sustained loss even below 10 FPS during active video. It ignores idle video and repeated samples. When the route changes, it discards the previous route’s jitter estimate and measures the new route’s usual latency. Quality increases gradually as playback stabilizes, even with occasional latency spikes.</p>
           <p>Turn on <b>Reduce bandwidth when viewers are hidden</b> to request 30 FPS and at most 3 Mbps while hidden or minimized. Restoring the viewer requests a fresh picture and returns to the normal target without changing your audio settings.</p>
           <h4 id="display-preferences">Save settings for each display</h4>
-          <p>In <b>Connection details → Display preferences</b>, choose <b>Remember on this display</b> to save the profile, playback mode, HDR preference and bandwidth options for this Mac and display. HDR changes take effect when you reconnect. If the viewer cannot read one display’s settings, it keeps the other displays’ preferences and any settings it doesn’t recognize. It saves a recovery copy before replacing damaged data.</p>
+          <p>In <b>Connection details → Display preferences</b>, choose <b>Remember on this display</b> to save the profile, playback mode, HDR preference and bandwidth options for this Mac and display. Changing HDR can trigger a <a href="#hdr">brief reconnect</a>. If the viewer cannot read one display’s settings, it keeps the other displays’ preferences and any settings it doesn’t recognize. It saves a recovery copy before replacing damaged data.</p>
           <p>On compatible Macs, <b>Fit stream to window in Single view</b> adjusts the video to the local window without changing the remote desktop resolution. Leave it off to preserve text detail. For a 1:1 view, try <a href="#actual-pixels">Actual pixels</a>.</p>
           <p>With the hidden-viewer limit enabled, select <b>Reduce bandwidth when covered</b> to slow only a fully covered viewer. It requests a fresh picture when visible again.</p>
           <h4>Choose the playback buffer</h4>
           <p>Use <b>Interactive</b> for immediate display. <b>Balanced</b> adds up to 50 ms of buffering to absorb uneven delivery. <b>Smooth</b> allows up to 115 ms for video. More buffering can delay input feedback. <a href="#audio-sync">See how audio changes buffering</a>.</p>
           <h4 id="hdr">Use HDR10 on compatible displays</h4>
-          <p>Connect from an HDR monitor and choose a remote display that supports HDR. With <b>Use HDR on compatible displays</b> on, the viewer requests 10-bit HEVC (Main10) when the server reports HDR support. The <b>HDR</b> badge appears only when that stream delivers HDR10. A second display can still use SDR.</p>
-          <p>HDR is on by default. To use SDR, turn it off in <b>Settings → Display</b> or in <b>Computer Settings</b> for one Mac. Reconnect after changing the setting or moving an SDR session to an HDR monitor.</p>
+          <p>Connect from an HDR monitor and choose a remote display that supports HDR. With <b>Use HDR on compatible displays</b> on, the viewer checks that this Mac can decode 10-bit HEVC (Main10) in hardware before requesting HDR from a compatible server. The <b>HDR</b> badge appears only when that stream delivers HDR10. A second display can still use SDR.</p>
+          <p>HDR is on by default. To use SDR, turn it off in <b>Settings → Display</b> or in <b>Computer Settings</b> for one Mac. The Data Saver and Low Data profiles always use SDR.</p>
+          <p>After you move the window between monitors, an idle session showing one physical display can reconnect automatically once the change stays stable for two seconds. Shortcut capture, file transfers, active audio, virtual displays or multiple streams can delay the switch. Reconnect manually when you’re ready.</p>
           <p>Older servers keep using SDR. If HEVC fails to start, the viewer can retry with H.264, which always uses SDR. <a href="#diagnostics">Check the format of each stream</a>.</p>
           <p class="watch-link"><a href="/watch/playback-modes/" aria-label="Watch with transcript — Choose a playback mode">Watch with transcript</a></p>
         </article>
@@ -412,12 +422,13 @@
         <article id="diagnostics" data-films="diagnostics">
           <h3>Read the diagnostics</h3>
           <p>Click a measurement in either toolbar to open <b>Connection details</b>. Select a display to compare requested limits with actual playback. When the server reports them, check its version, display refresh rate, HDR support, encoder, average encoding time and direct or relayed Tailscale route.</p>
+          <p>Compare <b>Requested color</b> with <b>Stream color</b> to see what arrived. Check <b>Playback timing</b> and <b>WebRTC startup</b> for timing and retries. <b>Host identity</b> reports whether a device ID is available. <b>Tablet input</b> shows whether the host accepts native pen strokes.</p>
           <p>The panel shows a 60-sample history, packet loss, jitter and freezes. Decode time measures local work. RTT measures the network round trip. Mbps combines sent and received traffic. Select a display to compare native and delivered pixels, host, decoded and displayed FPS, idle periods and per-stream bandwidth. The main panel shows total throughput. Displayed FPS requires macOS 14.4 or later and the native renderer.</p>
           <h4 id="benchmark">Compare two connections</h4>
           <p>Open <b>Diagnostics and benchmark</b> and choose <b>Start 30-second benchmark</b>. Play the same 30-second clip on each connection. Wait for the first run to finish before switching routes. You can close Connection details during the test.</p>
           <p>The report separates idle time, playback stalls and missing measurements. The time-weighted decoded frame rate includes measured pauses. The report keeps the longest gap between frames even after the sample buffer fills.</p>
           <p>If a run shows <b>Incomplete benchmark</b>, repeat with continuous video. The viewer needs measurements for at least 24 seconds and 80% of the test. For a <b>Mixed benchmark</b>, keep the same route, display, resolution and profile throughout the run. Neither result replaces your last valid comparison in memory.</p>
-          <p>Choose <b>Preview Diagnostics</b> to review the report before copying it locally. It omits names, addresses, session IDs, files, clipboard content and original error messages.</p>
+          <p>Choose <b>Preview Diagnostics</b> to review the report before copying it locally. It omits names, addresses, device and session IDs, files, clipboard content and original error messages.</p>
           <p class="watch-link"><a href="/watch/connection-details/" aria-label="Watch with transcript — Read connection details">Watch with transcript</a></p>
         </article>
         <article id="sound" data-films="audio">
@@ -431,18 +442,19 @@
         </article>
         <article id="grab" data-films="grab">
           <h3>Grab Audio</h3>
-          <p>Run TailRove 1.8.0 alongside the server on the remote Mac. <a href="https://github.com/mriverodorta/TailRove/tree/v1.8.0">View the matching source</a>. In Settings → Access, choose an approved viewer. Changing the viewer resets its permissions. Keep both Macs on Tailscale, even with LAN video. The server stays unchanged.</p>
+          <p>Run TailRove 1.9.0 alongside the server on the remote Mac. <a href="https://github.com/mriverodorta/TailRove/tree/v1.9.0">View the matching source</a>. In <b>Settings → Access</b>, choose an approved viewer. Changing the viewer resets its permissions. Keep both Macs on Tailscale, even with LAN video. The server stays unchanged.</p>
           <p>Enable <b>Allow Grab Audio</b>. For Combined or Separate Windows, also enable <b>Allow Grab Audio across multiple displays</b>. This starts off. Both Macs need a local TailRemote address. The remote output must support mute.</p>
-          <p>Click the headphones to silence that output for everyone and listen here. The speaker now mutes local playback. Click the headphones again to restore remote output at its previous volume and stop streaming audio.</p>
+          <p>Click the headphones to silence that output for everyone and listen here. The speaker now mutes local playback. Click the headphones again to restore remote output at its previous volume and stop streaming audio. Disconnecting also releases Grab Audio for the display group so the remote Mac can restore sound.</p>
           <p class="watch-link"><a href="/watch/grab-audio/" aria-label="Watch with transcript — Play audio only on this Mac">Watch with transcript</a></p>
         </article>
         <article id="updates" data-films="updates">
           <h3>Update the viewer</h3>
           <h4 id="migration">Moving from TailRemote Client</h4>
+          <p>TailRemote Client became TailRove in <a href="https://github.com/mriverodorta/TailRove/releases/tag/v1.8.0">version 1.8.0</a>. Your saved Macs and pairings stay with you. Keep using the same server on your other Mac.</p>
           <p>On version 1.7.2 or earlier, disconnect and quit the old app, including its menu bar item. The old updater cannot follow the renamed repository. <a href="#install">Download and verify TailRove</a>, then install it in the same Applications folder. Keep your preferences and pairing files. Never run both copies together.</p>
           <p>Open TailRove and check saved computers, permissions and your login item before retiring the old copy. macOS may ask you to confirm access. If the app already shows TailRove 1.8.0, it can update normally even if Finder still calls it TailRemote Client.app.</p>
           <h4>Install future updates</h4>
-          <p>In a public build, choose <b>TailRove → Check for Updates…</b> to check GitHub. Development builds use local signed updates. Install now to quit and reopen the viewer, or install on the next normal quit. General settings control daily checks.</p>
+          <p>In a public build, choose <b>TailRove → Check for Updates…</b> to check GitHub. Development builds use local signed updates. Install now to quit and reopen the viewer, or install on the next normal quit. General settings control daily checks. The updater checks macOS requirements before installing and preserves unrelated files if it needs to roll back.</p>
           <p>If the viewer reports an available TailRemote Server update, manage it on the remote Mac. The viewer does not install server updates.</p>
           <p class="watch-link"><a href="/watch/app-updates/" aria-label="Watch with transcript — Update TailRove">Watch with transcript</a></p>
         </article>
@@ -466,7 +478,7 @@
   <section class="setup" id="install">
     <div class="section split">
       <div><h2>Set up both Macs.</h2><p>Use TailRove on this Mac and TailRemote Server on the Mac you want to control. <a href="#migration">Moving from TailRemote Client?</a></p>
-        <a class="download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.8.0/TailRove-1.8.0-arm64.dmg"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
+        <a class="download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.9.0/TailRove-1.9.0-arm64.dmg"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
         <div class="agent-install" id="agent-install">
           <h3>Install with an AI agent</h3>
           <p>Paste this prompt into an agent that can install apps on this Mac.</p>
@@ -476,8 +488,8 @@
       </div>
       <ol>
         <li><h3>Verify the download</h3><span class="device">This Mac</span>
-          <p>Save the 1.8.0 disk image and its <a href="https://github.com/mriverodorta/TailRove/releases/download/v1.8.0/TailRove-1.8.0-arm64.dmg.sha256">SHA-256 file</a> in Downloads. Run this command in Terminal. Continue only if the result says <b>OK</b>.</p>
-          <div class="command"><code>cd ~/Downloads &amp;&amp; shasum -a 256 -c TailRove-1.8.0-arm64.dmg.sha256</code><button type="button" id="copy" aria-live="polite" hidden>Copy command</button></div>
+          <p>Save the 1.9.0 disk image and its <a href="https://github.com/mriverodorta/TailRove/releases/download/v1.9.0/TailRove-1.9.0-arm64.dmg.sha256">SHA-256 file</a> in Downloads. Run this command in Terminal. Continue only if the result says <b>OK</b>.</p>
+          <div class="command"><code>cd ~/Downloads &amp;&amp; shasum -a 256 -c TailRove-1.9.0-arm64.dmg.sha256</code><button type="button" id="copy" aria-live="polite" hidden>Copy command</button></div>
         </li>
         <li><h3>Install the viewer</h3><span class="device">This Mac</span>
           <p>Quit any older viewer first. Open the verified disk image and drag TailRove to Applications. If you have a development build there, keep it and put the public app in <b>~/Applications</b>. Eject the image and launch the public app.</p>
@@ -498,21 +510,21 @@
     <div class="topics">
       <details><summary>Can I connect from an iPhone or iPad?</summary><p>TailRove for iPhone and iPad is in development. The public download is for Mac. If you have a development build, see <a href="/support/#mobile">mobile setup and controls</a>.</p></details>
       <details><summary>Do I need the client on both Macs?</summary><p>You can add a virtual display and remember the layout with just the viewer and server. Run the client on both Macs for cross-display dragging, window restoration, automatic screen positions and Grab Audio. The separate TailRemote host provides the desktop, input, clipboard, supported display changes and standard audio. The viewer requires an Apple silicon Mac running macOS Sonoma 14 or later.</p></details>
-      <details><summary>Do I need TailRemote Server 2.5.0?</summary><p>You can keep using an older server. The viewer uses SDR and can reconnect a stream when its resolution changes. A compatible server adds <a href="#hdr">HDR10</a>, <a href="#live-resize">live resizing</a> and <a href="#audio-sync">audio sync</a>. Click a toolbar measurement to check which server version the remote Mac reports.</p></details>
+      <details><summary>Do I need TailRemote Server 2.5.1?</summary><p>You can keep using an older server. Version 2.5.1 adds <a href="#device-identity">dual-route discovery</a> and <a href="#korean">Korean input switching</a> on Mac. <a href="#pen-input">Tablet pressure</a> requires a host that reports native pen support. Compatible servers also offer <a href="#hdr">HDR10</a>, <a href="#live-resize">live resizing</a> and <a href="#audio-sync">audio sync</a>. Click a toolbar measurement to check which server version the remote Mac reports.</p></details>
       <details><summary>Will I get 120 FPS?</summary><p>120 FPS is a target. A still desktop may send very few frames. Choose a <a href="#streaming">streaming profile</a>, then compare the remote refresh rate and actual frame rate in <a href="#diagnostics">Connection details</a>.</p></details>
       <details id="privacy"><summary>When should I use Tailscale only?</summary><p>Use Tailscale only on untrusted networks. The viewer encrypts saved passcodes on your Mac. Direct Network sends setup and passcodes over HTTP. Clipboard data, file names and contents also travel in plain text unless you <a href="#secure-transfers">require HTTPS for transfers</a>. Forget old pairings in <b>Manage Trusted Networks</b>. A Tailscale HTTPS setup can still use a direct media path. Select <b>Use Tailscale Only</b> to restrict both.</p></details>
       <details><summary>What if a computer disappears?</summary><p>Check that TailRemote Server is running and reachable. Refresh Discover or try Quick Connect. Confirm Local Network permission and the host’s HTTPS or Direct Network settings. Saved computers stay in the sidebar even when offline. Check <a href="#recovery">reconnection settings</a> if an active session drops.</p></details>
-      <details><summary>How do I update to TailRove?</summary><p>If you still use TailRemote Client 1.7.2 or earlier, follow the <a href="#migration">manual upgrade steps</a>. On TailRove 1.8.0 or later, choose <b>TailRove → Check for Updates…</b>. Choose <b>Install Now</b> to quit and reopen or <b>Install on Restart</b> to update when you quit. <a href="https://github.com/mriverodorta/TailRove/blob/v1.8.0/CHANGELOG.md">Read the release history</a>.</p></details>
-      <details><summary>Can I build it from source?</summary><p>Yes. This independent SwiftUI and AppKit client uses the public TailRemote protocol. Read the <a href="https://github.com/mriverodorta/TailRove/tree/v1.8.0#build-locally">build instructions</a> and <a href="https://github.com/mriverodorta/TailRove/blob/v1.8.0/LICENSE">AGPLv3 license</a>. The release includes the native WebRTC library. See the <a href="https://github.com/mriverodorta/TailRove/blob/main/Licensing/Third%20Party%20Notices.txt">third-party notices</a>.</p></details>
+      <details><summary>How do I update to TailRove?</summary><p>If you still use TailRemote Client 1.7.2 or earlier, follow the <a href="#migration">manual upgrade steps</a>. On TailRove 1.8.0 or later, choose <b>TailRove → Check for Updates…</b>. Choose <b>Install Now</b> to quit and reopen or <b>Install on Restart</b> to update when you quit. <a href="https://github.com/mriverodorta/TailRove/blob/v1.9.0/CHANGELOG.md">Read the release history</a>.</p></details>
+      <details><summary>Can I build it from source?</summary><p>Yes. This independent SwiftUI and AppKit client uses the public TailRemote protocol. Read the <a href="https://github.com/mriverodorta/TailRove/tree/v1.9.0#build-locally">build instructions</a> and <a href="https://github.com/mriverodorta/TailRove/blob/v1.9.0/LICENSE">AGPLv3 license</a>. The release includes the native WebRTC library. See the <a href="https://github.com/mriverodorta/TailRove/blob/main/Licensing/Third%20Party%20Notices.txt">third-party notices</a>.</p></details>
     </div>
   </section>
   <section class="get-client" aria-labelledby="get-title">
     <div class="section">
       <img src="assets/icon.png" width="76" height="76" alt="" loading="lazy">
       <div><h2 id="get-title">TailRove for Mac</h2>
-        <p>1.8.0 · Apple silicon · macOS 14+ · 10.2 MB</p>
+        <p>1.9.0 · Apple silicon · macOS 14+ · 10.2 MB</p>
       </div>
-      <a class="download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.8.0/TailRove-1.8.0-arm64.dmg"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
+      <a class="download" href="https://github.com/mriverodorta/TailRove/releases/download/v1.9.0/TailRove-1.9.0-arm64.dmg"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
     </div>
   </section>
 </main>
@@ -520,7 +532,7 @@
   <a href="#main" class="brand"><img src="assets/icon.png" width="36" height="36" alt="">TailRove</a>
   <a href="https://github.com/mriverodorta/TailRove#readme">Full guide</a>
   <a href="/llms.txt">AI guide</a>
-  <a href="https://github.com/mriverodorta/TailRove/tree/v1.8.0">Source</a>
+  <a href="https://github.com/mriverodorta/TailRove/tree/v1.9.0">Source</a>
   <a href="https://github.com/mriverodorta/TailRove/releases">Releases</a>
   <a href="https://github.com/mriverodorta/TailRove/issues">Report an issue</a>
   <a class="support" href="https://ko-fi.com/maikeldorta" rel="noreferrer">

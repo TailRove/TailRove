@@ -20,7 +20,8 @@ private final class AppleVideoDecoderFactory: NSObject, RTCVideoDecoderFactory {
                 "packetization-mode": "1", "level-asymmetry-allowed": "1", "profile-level-id": profile
             ])
         }
-        let hevc = HEVCDecoder.available ? ["1", "2"].map { profile in
+        let hevcProfiles = HEVCDecoder.supportsMain10 ? ["1", "2"] : ["1"]
+        let hevc = HEVCDecoder.available ? hevcProfiles.map { profile in
             RTCVideoCodecInfo(name: "H265", parameters: [
                 "profile-id": profile, "tier-flag": "0", "level-id": "156", "tx-mode": "SRST"
             ])
@@ -88,6 +89,11 @@ struct WheelSample {
         return factory
     }
     static let factory = makeFactory()
+    static var supportsMain10: Bool {
+        HEVCDecoder.supportsMain10 && factory.rtpReceiverCapabilities(forKind: "video").codecs.contains {
+            $0.name.uppercased() == "H265" && $0.parameters["profile-id"] == "2"
+        }
+    }
     // A second display can block the shared network thread during ICE
     // setup. Give linked peers their own worker and network queues.
     private let peerFactory: RTCPeerConnectionFactory
@@ -177,7 +183,9 @@ struct WheelSample {
         let hevcCodecs = codecs.filter {
             $0.name.uppercased() == "H265" && (hdr || $0.parameters["profile-id"] != "2")
         }
-        let selected = (hevc ? hevcCodecs : []) + codecs.filter { ["h264","rtx"].contains($0.name.lowercased()) }
+        let preferred = hdr ? hevcCodecs.filter { $0.parameters["profile-id"] == "2" } +
+            hevcCodecs.filter { $0.parameters["profile-id"] != "2" } : hevcCodecs
+        let selected = (hevc ? preferred : []) + codecs.filter { ["h264","rtx"].contains($0.name.lowercased()) }
         guard selected.contains(where: { $0.name.uppercased() == "H264" }) else {
             #if os(macOS)
             throw ViewerError("H.264 decoding is unavailable on this Mac.")

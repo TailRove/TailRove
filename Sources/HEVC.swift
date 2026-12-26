@@ -14,6 +14,17 @@ private final class DecodedImage: @unchecked Sendable {
 
 final class HEVCDecoder: NSObject, RTCVideoDecoder {
     static let available = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
+    // Probe a 128×128 HEVC Main10 format once. These are VPS/SPS/PPS only,
+    // generated from a blank 10-bit surface using Apple's VideoToolbox encoder.
+    // Generic HEVC hardware support alone does not confirm profile 2.
+    static let supportsMain10: Bool = {
+        guard available else { return false }
+        let probe = HEVCDecoder()
+        probe.parameters[32] = Data(base64Encoded: "QAEMAf//AiAAAAMAsAAAAwAAAwA8FcCQ")
+        probe.parameters[33] = Data(base64Encoded: "QgEBAiAAAAMAsAAAAwAAAwA8oBQgIHCO2IFe5FlR")
+        probe.parameters[34] = Data(base64Encoded: "RAHALL0U2Q==")
+        return probe.configure()
+    }()
     private var callback: RTCVideoDecoderCallback?
     private var parameters = [Int: Data]()
     private var session: VTDecompressionSession?

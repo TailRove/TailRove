@@ -20,6 +20,16 @@ private enum Contract {
         let endpoint = try Endpoint("desk.example.ts.net")
         let json = #"{"displays":[{"id":"one","primary":true,"width":1440,"height":900,"pixelWidth":2880,"pixelHeight":1800}],"sessions":[]}"#
         let host = try JSONDecoder().decode(RemoteHost.self, from: Data(json.utf8))
+        let modern = try JSONDecoder().decode(RemoteHost.self, from: Data(#"{"displays":[],"deviceId":"abcdefghijklmnop","stylus":true}"#.utf8))
+        let malformed = try JSONDecoder().decode(RemoteHost.self, from: Data(#"{"displays":[],"deviceId":"bad","stylus":"true"}"#.utf8))
+        let pen = PenFrame.encode(phase: .down, x: 0.5, y: 2, pressure: 0.25, tiltX: -1, tiltY: 90,
+                                  azimuth: 360, roll: -90, barrel: true, eraser: true, sequence: 0x11223344)
+        guard host.deviceId == nil, host.stylus == nil, modern.stylus == true,
+              modern.deviceId == "abcdefghijklmnop", malformed.deviceId == nil, malformed.stylus == nil,
+              pen == Data([9,61,0,128,255,255,0,64,156,255,40,35,0,0,120,105,68,51,34,17]),
+              PenFrame.encode(phase: .up, x: .nan, y: -.infinity, pressure: 1, sequence: 0)
+                == Data([9,3] + Array(repeating: 0, count: 18))
+        else { throw ViewerError("Optional server capabilities or pen packet changed") }
         let duplicate = #"{"displays":[{"id":"one"},{"id":"one"}]}"#
         let offer = Offer(sdp: "test", displayID: "one", clientId: "viewer")
         let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(offer)) as? [String: Any]

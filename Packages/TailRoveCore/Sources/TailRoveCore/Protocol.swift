@@ -85,6 +85,8 @@ public struct Host: Decodable, Sendable {
             peers = (try? [WakePeer](from: decoder)) ?? []
         }
     }
+    public var deviceId: String?
+    public var stylus: Bool?
     public var wakeablePeers: WakeList?
     public var update: Update?
     public var codecs: [String]?
@@ -158,7 +160,7 @@ public struct Host: Decodable, Sendable {
 
 extension Host {
     private enum Key: String, CodingKey {
-        case platform, sessions, sameDevice, screenRecording, accessibility, displays, wakeablePeers, update,
+        case deviceId, stylus, platform, sessions, sameDevice, screenRecording, accessibility, displays, wakeablePeers, update,
              codecs, lan, direct, url, virtualDisplays, sessionLocked, connections
     }
     public init(from decoder: Decoder) throws {
@@ -167,11 +169,13 @@ extension Host {
         sameDevice = try c.decodeIfPresent(Bool.self, forKey: .sameDevice)
         accessibility = try c.decodeIfPresent(Bool.self, forKey: .accessibility)
         screenRecording = try c.decodeIfPresent(Bool.self, forKey: .screenRecording)
+        deviceId = BonjourRoutes.identifier(try? c.decode(String.self, forKey: .deviceId))
         url = try c.decodeIfPresent(String.self, forKey: .url)
         platform = try c.decodeIfPresent(String.self, forKey: .platform)
         displays = try c.decode([Display].self, forKey: .displays)
         guard Set(displays.map(\.id)).count == displays.count, displays.allSatisfy({ !$0.id.isEmpty })
         else { throw ViewerError("Ambiguous display list. Refresh the host.") }
+        stylus = try? c.decode(Bool.self, forKey: .stylus)
         codecs = try? c.decode([String].self, forKey: .codecs)
         lan = try? c.decode([LAN].self, forKey: .lan)
         direct = try? c.decode(Direct.self, forKey: .direct)

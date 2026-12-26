@@ -29,6 +29,7 @@ public struct TailPeer: Decodable, Equatable, Sendable {
     public let name: String
     public let os: String?
     public let available: Bool
+    public var deviceId: String?
     public var id, deviceType, networkPath, lastSeen: String?
     public var viewing, canWake: Bool?
     public var latencyMs: Int?
@@ -42,9 +43,10 @@ public struct TailPeer: Decodable, Equatable, Sendable {
 }
 
 extension TailPeer {
-    private enum Key: String, CodingKey { case url, name, os, available, id, deviceType, networkPath, lastSeen, viewing, canWake, latencyMs }
+    private enum Key: String, CodingKey { case deviceId, url, name, os, available, id, deviceType, networkPath, lastSeen, viewing, canWake, latencyMs }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
+        deviceId = BonjourRoutes.identifier(try? c.decode(String.self, forKey: .deviceId))
         url = try c.decode(String.self, forKey: .url)
         name = try c.decode(String.self, forKey: .name)
         available = try c.decode(Bool.self, forKey: .available)

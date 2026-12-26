@@ -89,10 +89,8 @@ struct WheelSample {
         return factory
     }
     static let factory = makeFactory()
-    static var supportsMain10: Bool {
-        HEVCDecoder.supportsMain10 && factory.rtpReceiverCapabilities(forKind: "video").codecs.contains {
-            $0.name.uppercased() == "H265" && $0.parameters["profile-id"] == "2"
-        }
+    static let supportsMain10 = HEVCDecoder.supportsMain10 && factory.rtpReceiverCapabilities(forKind: "video").codecs.contains {
+        $0.name.uppercased() == "H265" && $0.parameters["profile-id"] == "2"
     }
     // A second display can block the shared network thread during ICE
     // setup. Give linked peers their own worker and network queues.

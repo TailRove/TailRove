@@ -13,12 +13,13 @@ final class RenderMeter: @unchecked Sendable {
     func takeIntervals() -> (Double, Double)? { lock.withLock { scheduled.take() } }
     var snapshot: (skips: Int, delay: Double) { lock.withLock { (skips, delay) } }
     func configure(mode: PlaybackMode, jitter: Double) {
-        lock.withLock { self.mode = mode; self.jitter = jitter }
+        lock.withLock { self.mode = mode; self.jitter = jitter.isFinite ? max(0, jitter) : 0 }
     }
     func setRate(_ fps: Int) { lock.withLock { pacing.rate(fps) } }
     func setSynchronizedAudio(_ value: Bool) {
         lock.withLock { synchronizedAudio = value }
     }
+    func pathChanged() { lock.withLock { pacing.pathChanged() } }
     func skip() {
         lock.withLock {
             skips += 1

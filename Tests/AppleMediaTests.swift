@@ -12,6 +12,23 @@ import TailRoveCore
 
 @main struct AppleMediaTests {
     @MainActor static func main() throws {
+        let timing = RenderMeter()
+        timing.configure(mode: .balanced, jitter: 0)
+        var last = 0.0
+        for frame in 0...150 {
+            let source = Double(frame) / 60
+            let now = frame >= 10 ? max(source, 10.0 / 60 + 0.04) : source
+            if frame == 20 {
+                timing.pathChanged()
+                timing.configure(mode: .balanced, jitter: .nan)
+            }
+            let due = timing.schedule(source: source, now: now)
+            precondition(due >= now && due <= now + FramePacing.maxDelay && due >= last)
+            last = due
+            if frame == 19 { precondition(due > now + 0.01) }
+            if frame == 80 { precondition(due < now + 0.001) }
+        }
+        print("Frame pacing changes network paths without reordering frames")
         let sink = ClipboardProbe()
         let channel = ClipboardChannel(sink)
         var ends = 0, changes = 0, updates = 0

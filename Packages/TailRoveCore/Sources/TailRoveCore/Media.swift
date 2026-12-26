@@ -77,6 +77,14 @@ public struct FramePacing: Sendable {
     private var holdUntil = 0.0
     private var pressureUntil = 0.0
 
+    // Forget congestion on the previous path without reordering frames already
+    // in the presentation queue. Preserve the display rate and renderer pressure.
+    public mutating func pathChanged() {
+        peak = 0
+        lateness = 0
+        holdUntil = 0
+    }
+
     public mutating func rendererFull() {
         // At 60 FPS the longest Smooth delay can fill the system renderer.
         // Reserve space for the next burst, then probe for recovery.

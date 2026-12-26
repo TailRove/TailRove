@@ -490,7 +490,7 @@ struct StreamStartup {
         let row = host.displays.first { $0.id == display }
         let screen = displayStart?.layout == .windows ? options.screens.seats?[display]?.screen : nil
         let (rtc, answer, started) = try await negotiate(api, display: display, row: row, screen: screen,
-                                                hevc: hevc, token: token)
+                                                hevc: hevc, token: token, viewerInitiated: retryStart != nil)
         guard generation == token else { return }
         let initialKind = host.displays.first { $0.id == display }?.kind ?? .physical
         displayKind = initialKind
@@ -622,7 +622,7 @@ struct StreamStartup {
     }
 
     private func negotiate(_ api: Signaling, display: String, row: Host.Display?, screen: NSScreen?,
-                           hevc: Bool, token: Int) async throws -> (Receiver, Answer, ContinuousClock.Instant) {
+                           hevc: Bool, token: Int, viewerInitiated: Bool = false) async throws -> (Receiver, Answer, ContinuousClock.Instant) {
         let destination = screen ?? NSApp.keyWindow?.screen ?? NSScreen.main
         loadMonitor(display)
         let initial = activeOptions.target(local: destination?.maximumFramesPerSecond ?? 60,
@@ -633,7 +633,7 @@ struct StreamStartup {
                                   headroom: destination?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1)
         do {
             do {
-                return try await offer(api, display: display, policy: policy, token: token)
+                return try await offer(api, display: display, policy: policy, token: token, viewerInitiated: viewerInitiated)
             } catch is Signaling.UnsupportedOffer where initial != .legacy && acceptedViewers.isEmpty {
                 guard generation == token, !Task.isCancelled else { throw CancellationError() }
                 receiver?.close()
@@ -642,7 +642,7 @@ struct StreamStartup {
                 rateFallback = true
                 readout.streamTarget = .legacy
                 readout.rateNote = "Host declined stream settings. Using 60 FPS and the host bitrate."
-                return try await offer(api, display: display, policy: policy, token: token)
+                return try await offer(api, display: display, policy: policy, token: token, viewerInitiated: viewerInitiated)
             }
         } catch {
             // A rejected Main10 offer must not force a route change or an
@@ -658,11 +658,11 @@ struct StreamStartup {
             if let (api, id) = failed { await api.close(id) }
             guard generation == token else { throw CancellationError() }
             let legacy = StreamPolicy(display: nil, hevc: hevc, options: options, headroom: 1)
-            return try await offer(api, display: display, policy: legacy, token: token)
+            return try await offer(api, display: display, policy: legacy, token: token, viewerInitiated: viewerInitiated)
         }
     }
 
-    private func offer(_ api: Signaling, display: String, policy: StreamPolicy, token: Int) async throws -> (Receiver, Answer, ContinuousClock.Instant) {
+    private func offer(_ api: Signaling, display: String, policy: StreamPolicy, token: Int, viewerInitiated: Bool) async throws -> (Receiver, Answer, ContinuousClock.Instant) {
         guard generation == token else { throw CancellationError() }
         // A display stream has its own input channel but shares the host pasteboard.
         let privacy = options.secureTransfers && api.isLAN
@@ -712,7 +712,7 @@ struct StreamStartup {
             guard let self, let rtc, generation == token, receiver === rtc else { return }
             (linked?.owner ?? self).endedByHost(reason)
         }
-        let sdp = try await rtc.offer()
+        let sdp = try await rtc.offer(viewerInitiated: viewerInitiated)
         guard generation == token else { throw CancellationError() }
         // SDP generation can outlast the status used for display selection.
         // Never let a stale approval replace a viewer that arrived meanwhile.

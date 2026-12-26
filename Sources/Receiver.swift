@@ -209,10 +209,18 @@ struct WheelSample {
         return sdp
     }
 
-    func offer() async throws -> String {
+    func offer(viewerInitiated: Bool = false) async throws -> String {
         let description = try await peer.offer(for: Self.constraints)
         let sdp = try await Self.localSDP(description, on: peer)
-        return restrictMedia ? try MediaPath.tailOnly(sdp) : sdp
+        let gathered = restrictMedia ? try MediaPath.tailOnly(sdp) : sdp
+        // A host can start ICE checks before its answer reaches the viewer.
+        // On retry, let the viewer initiate checks against the answer instead.
+        // Use the original offer before gathering, never an unfiltered address.
+        // Still require a local overlay candidate above in Tailscale-only mode.
+        if viewerInitiated && !description.sdp.contains("a=candidate:") {
+            return description.sdp
+        }
+        return gathered
     }
 
     func accept(_ sdp: String) async throws {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When the first WebRTC connection stalls, the viewer starts the network checks on retry. This can restore video and controls when macOS delays incoming checks. Tailscale-only connections stay on Tailscale.
 - Preserve unrelated files during update rollback and reject malformed macOS requirements before installing.
 - Explain paused input in the toolbar, expose connection details to assistive controls and point workspace help to Settings → Access.
 - Keep incomplete and canceled downloads out of the destination list. Verify the saved copy and refuse to replace existing files or links.

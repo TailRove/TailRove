@@ -1208,7 +1208,11 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
     let track = Receiver.factory.videoTrack(with: source, trackId: "second")
     let capturer = RTCVideoCapturer(delegate: source)
     peer.add(track, streamIds: ["second"])
-    try await peer.setRemoteDescription(.init(type: .offer, sdp: try await second.offer()))
+    let retry = try await second.offer(viewerInitiated: true)
+    guard !retry.contains("a=candidate:"), retry.contains("a=ice-ufrag:"), retry.contains("a=fingerprint:") else {
+        throw ViewerError("Expected a viewer-initiated ICE offer with DTLS and no gathered addresses.")
+    }
+    try await peer.setRemoteDescription(.init(type: .offer, sdp: retry))
     let answer = try await peer.answer(for: Receiver.constraints)
     try await second.accept(Receiver.localSDP(answer, on: peer))
     let rect = CGRect(x: 0, y: 0, width: 960, height: 480)

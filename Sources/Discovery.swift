@@ -125,6 +125,9 @@ struct FoundComputer: Identifiable, Equatable {
     let direct: LANAddress?
     let nearby: Bool
     var profile: Computer?
+    // Bonjour IDs are hints. Only status from the matching HTTPS endpoint verifies one.
+    var deviceId: String?
+    var confirmedIdentity = false
     var id: String { tail?.url.absoluteString ?? direct?.url.absoluteString ?? "" }
     var route: String {
         if nearby && tail != nil { return "LAN + Tailscale" }
@@ -172,7 +175,7 @@ struct NetworkPeers {
         return Self(own: own, devices: peers.compactMap { peer in
             guard peer.available, let endpoint = try? Endpoint(peer.url) else { return nil }
             return FoundComputer(name: peer.name, system: peer.os ?? "", tail: endpoint,
-                                 direct: nil, nearby: false)
+                                 direct: nil, nearby: false, deviceId: peer.deviceId)
         }, hasDirectory: true, details: metadata)
     }
 
@@ -191,10 +194,11 @@ struct NetworkPeers {
     }
 
     func listening(with local: [FoundComputer],
-                   directRoute: @escaping @Sendable (Endpoint) async -> LANAddress? = { endpoint in
-                       guard let host = await DiscoveryChecks.shared.status(endpoint),
-                             host.url.flatMap({ try? Endpoint($0) }) == endpoint else { return nil }
-                       return LANAddress.preferred(for: host)
+                   resolve: @escaping @Sendable (FoundComputer) async -> (LANAddress?, String?) = { item in
+                       guard let tail = item.tail, let host = await DiscoveryChecks.shared.status(tail),
+                             host.sameDevice != true, host.url.flatMap({ try? Endpoint($0) }) == tail else { return (nil,nil) }
+                       let matched = item.direct.flatMap { LANAddress.preferred(for: host, matching: $0.url.absoluteString) }
+                       return (matched ?? LANAddress.preferred(for: host), host.deviceId)
                    },
                    progress: (@MainActor @Sendable ([FoundComputer]) -> Void)? = nil,
                    check: @escaping @Sendable (FoundComputer) async -> Bool) async -> [FoundComputer] {
@@ -203,20 +207,46 @@ struct NetworkPeers {
             var remaining = candidates.makeIterator()
             func enqueue(_ device: FoundComputer) {
                 group.addTask {
-                    guard !Task.isCancelled, await check(device) else { return nil }
-                    guard let tail = device.tail else { return device }
-                    // A Bonjour announcement does not establish that Direct Network is listening.
-                    var nearby = false
-                    if device.nearby, let lan = await directRoute(tail), !Task.isCancelled {
-                        nearby = await check(FoundComputer(name: device.name, system: device.system,
-                                                           tail: nil, direct: lan, nearby: true))
+                    guard !Task.isCancelled else { return nil }
+                    guard let tail = device.tail else { return await check(device) ? device : nil }
+                    func candidate(_ address: LANAddress) -> FoundComputer {
+                        FoundComputer(name: device.name, system: device.system, tail: nil, direct: address,
+                                      nearby: true, deviceId: device.deviceId)
                     }
-                    return FoundComputer(name: device.name, system: device.system,
-                                         tail: tail, direct: nil, nearby: nearby)
+                    guard await check(device) else {
+                        // A reachable local listener can still be paired separately. Never copy
+                        // an HTTPS profile or secret to a destination learned from Bonjour.
+                        guard !Task.isCancelled, let lan = device.direct, await check(candidate(lan)) else { return nil }
+                        return candidate(lan)
+                    }
+                    guard device.nearby || device.deviceId != nil else { return device }
+                    let (address, identity) = await resolve(device)
+                    var verified: LANAddress?
+                    if let address, !Task.isCancelled, await check(candidate(address)) { verified = address }
+                    return FoundComputer(name: device.name, system: device.system, tail: tail,
+                                         direct: verified, nearby: verified != nil,
+                                         deviceId: identity, confirmedIdentity: identity != nil)
                 }
             }
             for _ in 0..<6 { if let device = remaining.next() { enqueue(device) } }
             var live = [String: FoundComputer]()
+            func rows() -> [FoundComputer] {
+                // Collapse a local alias only when the responding HTTPS host also
+                // confirms the exact listener. Cloned IDs never join different hosts.
+                let ordered = live.values.sorted { a, b in
+                    if a.nearby != b.nearby { return a.nearby }
+                    let order = a.name.localizedStandardCompare(b.name)
+                    return order == .orderedSame ? a.id < b.id : order == .orderedAscending
+                }
+                let known = Set(ordered.compactMap { item -> String? in
+                    guard item.confirmedIdentity, let id = item.deviceId, let lan = item.direct else { return nil }
+                    return id + "|" + lan.url.absoluteString
+                })
+                return ordered.filter { item in
+                    guard item.tail == nil, let id = item.deviceId else { return true }
+                    return !known.contains(id + "|" + item.id)
+                }
+            }
             var nextPublish = ContinuousClock.now
             var published = 0
             while let response = await group.next() {
@@ -224,14 +254,14 @@ struct NetworkPeers {
                 if let device = response {
                     live[device.id] = device
                     if ContinuousClock.now >= nextPublish {
-                        await progress?(candidates.compactMap { live[$0.id] })
+                        await progress?(rows())
                         nextPublish = .now + .milliseconds(75)
                         published = live.count
                     }
                 }
                 if let device = remaining.next() { enqueue(device) }
             }
-            let final = candidates.compactMap { live[$0.id] }
+            let final = rows()
             if published != live.count { await progress?(final) }
             return final
         }
@@ -349,22 +379,14 @@ struct NetworkPeers {
         guard services[sender.name] === sender, let data = sender.txtRecordData() else { return }
         let record = NetService.dictionary(fromTXTRecord: data)
         func text(_ key: String) -> String? { record[key].flatMap { String(data: $0, encoding: .utf8) } }
-        let networks = LocalSubnet.current
-        let addresses = (sender.addresses ?? []).compactMap { data -> String? in
-            guard data.count >= MemoryLayout<sockaddr_in>.size else { return nil }
-            var value = data.withUnsafeBytes { $0.loadUnaligned(as: sockaddr_in.self) }
-            guard value.sin_family == AF_INET else { return nil }
-            var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            guard inet_ntop(AF_INET, &value.sin_addr, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { return nil }
-            return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        let routes = BonjourRoutes(txt: record, addresses: sender.addresses ?? [], port: sender.port)
+        guard routes.tail != nil || routes.direct != nil else {
+            local.removeValue(forKey: sender.name)
+            publish()
+            return
         }
-        guard let address = addresses.compactMap({ LANAddress($0, port: sender.port, networks: networks) }).first else { return }
-        // Dual-mode hosts advertise their HTTPS identity, NOT their direct port.
-        // Never accept a passcode destination from arbitrary TXT fields.
-        let tail = text("url").flatMap { try? Endpoint($0) }
-        guard tail != nil || (text("url") == nil && text("scheme") == "http") else { return }
         local[sender.name] = FoundComputer(name: text("name") ?? sender.name, system: text("os") ?? "",
-            tail: tail, direct: tail == nil ? address : nil, nearby: true)
+            tail: routes.tail, direct: routes.direct, nearby: true, deviceId: routes.deviceId)
         publish()
     }
 }

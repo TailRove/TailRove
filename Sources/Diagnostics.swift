@@ -22,6 +22,12 @@ enum VirtualDisplayAction {
     }
     @Published var history = [VideoPerformance]()
     @Published var mode = PlaybackMode.balanced
+    @Published var stylus = false
+    @Published var hangul = false
+    @Published var stableIdentity = false
+    @Published var requestedHDR = false
+    @Published var retriedTransport = false
+    var bufferPolicy: String { syncedAudio ? "WebRTC audio clock" : mode.rawValue + " · video only" }
     @Published var serverVersion: String?
     @Published var serverUpdate: Host.Update?
     var events: [SessionReport.Event] = []
@@ -140,6 +146,11 @@ enum VirtualDisplayAction {
         history.removeAll()
         serverUpdate = nil
         serverVersion = nil
+        stylus = false
+        hangul = false
+        stableIdentity = false
+        requestedHDR = false
+        retriedTransport = false
         color = nil
         syncedAudio = false
         serverFPS = nil
@@ -270,6 +281,11 @@ private struct StreamDetails: View {
                 row("TailRemote Server", readout.serverVersion)
                 if let info = readout.serverUpdate { ServerNotice(info: info) }
                 row("Session setup", setup)
+                row("Host identity", readout.stableIdentity ? "Device ID available" : "Address only")
+                row("Tablet input", readout.stylus ? "Native pen" : "Pointer")
+                row("WebRTC startup", readout.retriedTransport ? "Retried" : "First attempt")
+                row("Requested color", readout.requestedHDR ? "HDR10" : "SDR")
+                row("Playback timing", data.metal ? "Metal" : readout.bufferPolicy)
                 row("Media route", data.mediaRoute)
                 row("Clipboard and file requests", readout.transferRoute)
                 if let path = readout.encoderStats?.route, data.mediaRoute == "Tail" { row("Tailscale path", path) }

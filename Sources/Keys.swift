@@ -25,6 +25,19 @@ enum Keyboard {
         return .standard
     }
 
+    // macOS also uses Lang1 for the JIS Kana key. Keep its original meaning
+    // unless a Korean input source and a capable Mac host both agree.
+    static func name(_ code: UInt16, korean: Bool, hangul: Bool) -> String? {
+        if code == 104, korean, hangul { return "HangulMode" }
+        return keys[code]
+    }
+
+    static func supportsHangul(platform: String?, version: String?) -> Bool {
+        guard platform == "macos", let version, let current = ReleaseVersion(version),
+              let minimum = ReleaseVersion("2.5.1") else { return false }
+        return current >= minimum
+    }
+
     // Output volume and hardware mute always belong to macOS.
     static func systemVolume(_ code: UInt16) -> Bool { (72...74).contains(code) }
 

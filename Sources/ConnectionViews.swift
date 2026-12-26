@@ -190,13 +190,19 @@ struct DiscoveryView: View {
         let icon = system.contains("ios") ? "iphone" : system.contains("android") ? "smartphone" :
             system.contains("mac") ? "laptopcomputer" : "desktopcomputer"
         let device = FoundComputer(name: label(item), system: item.system, tail: item.tail, direct: item.direct,
-            nearby: item.nearby, profile: profile(item))
+            nearby: item.nearby, profile: profile(item), deviceId: item.deviceId, confirmedIdentity: item.confirmedIdentity)
+        let prior = item.confirmedIdentity && item.deviceId != nil && device.profile == nil ?
+            saved.first(where: { $0.deviceId == item.deviceId }) : nil
         return HStack(spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 20)).frame(width: 32)
                     .foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: device.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                    if let prior {
+                        Text("Same device ID as “\(prior.name)”. Verify the new address before pairing.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     HStack(spacing: 5) {
                         Circle().fill(item.nearby ? Color.green : .blue).frame(width: 6, height: 6)
                         Text([item.system, item.route, discovery.metadata(item) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))

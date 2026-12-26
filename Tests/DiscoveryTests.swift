@@ -1,5 +1,6 @@
 @testable import TailRoveCore
 import Foundation
+import Darwin
 
 func checkDiscovery() async throws {
     let mine = try Endpoint("mine.example.ts.net")
@@ -116,8 +117,8 @@ func checkDiscovery() async throws {
         peer(stale, available: true)
     ])
     let nearby = [local(mine), local(try Endpoint("STUDIO.example.ts.net:7443")), local(nil)]
-    let entries = await peers.listening(with: nearby, directRoute: { _ in lan }) { $0.tail != stale }
-    let noDirect = await peers.listening(with: nearby, directRoute: { _ in lan }) {
+    let entries = await peers.listening(with: nearby, resolve: { _ in (lan,nil) }) { $0.tail != stale }
+    let noDirect = await peers.listening(with: nearby, resolve: { _ in (lan,nil) }) {
         $0.tail == tail
     }
     guard noDirect.count == 1, noDirect.first?.route == "Tailscale" else {
@@ -129,6 +130,37 @@ func checkDiscovery() async throws {
           peers.merged(with: []).allSatisfy({ $0.route == "Tailscale" }) else {
         throw ViewerError("Unavailable, duplicate or non-listening computers appeared in Discover")
     }
+    let key = "0123456789abcdef"
+    var socket = sockaddr_in()
+    socket.sin_family = sa_family_t(AF_INET)
+    socket.sin_addr.s_addr = inet_addr(lan.ip)
+    let bytes = withUnsafeBytes(of: socket) { Data($0) }
+    let record = ["name": "Studio", "id": key, "scheme": "http", "host": lan.ip,
+                  "port": "7444", "url": tail.url.absoluteString].mapValues { Data($0.utf8) }
+    let info = BonjourRoutes(txt: record, addresses: [Data(),bytes], port: lan.port, networks: networks)
+    let wrongPort = BonjourRoutes(txt: record, addresses: [bytes], port: 8444, networks: networks)
+    let oldTail = BonjourRoutes(txt: ["url":record["url"]!], addresses: [bytes], port: 7443, networks: networks)
+    let oldLAN = BonjourRoutes(txt: ["scheme":Data("http".utf8)], addresses: [bytes], port: 7444, networks: networks)
+    let fake = BonjourRoutes(txt: record, addresses: [], port: 7444, networks: networks)
+    guard info.deviceId == key, info.tail == tail, info.direct == lan, wrongPort.direct == nil,
+          oldTail.direct == nil, oldTail.tail == tail, oldLAN.direct == lan, oldLAN.tail == nil, fake.direct == nil
+    else { throw ViewerError("Bonjour route or SRV validation failed") }
+    let both = FoundComputer(name: "A", system: "Mac", tail: tail, direct: lan, nearby: true, deviceId: key)
+    let aliasLAN = FoundComputer(name: "B", system: "Mac", tail: nil, direct: lan, nearby: true, deviceId: key)
+    let verified = await NetworkPeers().listening(with: [both,aliasLAN], resolve: { _ in (lan,key) }) { _ in true }
+    let lanOnly = await NetworkPeers().listening(with: [both]) { $0.tail == nil }
+    let conflict = await NetworkPeers().listening(with: [both,aliasLAN], resolve: { _ in (lan,"different-device") }) { _ in true }
+    guard verified.count == 1, verified.first?.direct == lan, verified.first?.confirmedIdentity == true,
+          lanOnly.count == 1, lanOnly.first?.tail == nil, lanOnly.first?.profile == nil,
+          conflict.count == 2 else { throw ViewerError("Unsafe identity merge or unavailable LAN fallback") }
+    var known = updated
+    known.deviceId = key
+    var replacement = try JSONDecoder().decode(Host.self, from: config)
+    replacement.deviceId = "other-computer-id"
+    guard known.verified(with: replacement, networks: networks) == nil,
+          known.edited(name: "Studio", address: other.url.absoluteString, local: nil).deviceId == nil
+    else { throw ViewerError("Identity survived a computer replacement") }
+    print("Dual Bonjour, verified device identity, offline Tailscale and legacy routes passed")
     let stopped = await peers.listening(with: nearby) { _ in false }
     let service = Data(#"{"service":"tailremote","name":"Studio"}"#.utf8)
     let challenge = Data(#"{"authRequired":true}"#.utf8)

@@ -579,6 +579,23 @@ private func checkSpaceSwipes() throws {
     guard formatted else { throw ViewerError("Missing formatted paste") }
     board.setString("protected", forType: .init("org.nspasteboard.ConcealedType"))
     guard (try? await sync.upload(change: board.changeCount)) == nil else { throw ViewerError("Protected formatting exposed") }
+    var uploaded = ""
+    let paste = ClipboardSync(board: board, read: { "" }, write: { uploaded = $0 })
+    paste.writeFormatted = { _,_ in throw ViewerError("HTML came from another clipboard item") }
+    let link = NSPasteboardItem(), other = NSPasteboardItem()
+    link.setString("", forType: .string)
+    link.setString("https://example.org/", forType: .URL)
+    other.setString("<div>other</div>", forType: .html)
+    board.clearContents()
+    guard board.writeObjects([link, other]) else { throw ViewerError("Link fixture unavailable") }
+    try await paste.upload(change: board.changeCount)
+    guard uploaded == "https://example.org/" else { throw ViewerError("Lost URL fallback") }
+    let clear = NSPasteboardItem(), privateItem = NSPasteboardItem()
+    clear.setString("text", forType: .string)
+    privateItem.setString("secret", forType: .init("org.nspasteboard.TransientType"))
+    board.clearContents()
+    guard board.writeObjects([clear, privateItem]), (try? await paste.upload(change: board.changeCount)) == nil
+    else { throw ViewerError("Mixed private clipboard uploaded") }
     print("Transfer tokens, truncated frames, unsafe names, nested folders, links and formatted clipboard privacy passed")
 }
 
@@ -680,6 +697,17 @@ private func checkSpaceSwipes() throws {
     guard unit?.picture == Data([0,0,0,7,2,1,4,0,0,3,1,0,0,0,3,2,1,9]),
           HEVCAccessUnit(Data([0,0,1,2,1,0,0,1])) == nil else { throw ViewerError("NAL scan") }
     let readout = VideoReadout()
+    readout.retriedTransport = true
+    readout.requestedHDR = true
+    readout.stylus = true
+    readout.stableIdentity = true
+    readout.syncedAudio = true
+    let report = readout.report(lan: true, audio: Playback())
+    guard report.contains("WebRTC startup retried"), report.contains("Requested color HDR10"),
+          report.contains("Tablet pen"), report.contains("WebRTC audio clock") else { throw ViewerError("Session capabilities") }
+    readout.reset()
+    guard !readout.retriedTransport, !readout.requestedHDR, !readout.stylus, !readout.stableIdentity,
+          !readout.syncedAudio else { throw ViewerError("Stale session capabilities") }
     readout.serverVersion = "private-fixture"
     readout.rateNote = "private-fixture"
     readout.value = .init(codec: "private-fixture",mediaRoute: "private-fixture")

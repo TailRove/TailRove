@@ -81,7 +81,11 @@ struct StreamStartup {
     private var sizeSince = ContinuousClock.now
     private var sizeRetry = SizeRetry()
     var sizeUncertain: Bool { sizeRetry.uncertain }
-    private var requestedHDR = false
+    private var verifiedIdentity: String?
+    private var colorTransition = ColorTransition()
+    private var colorFallback = false
+    private var colorDestination: NSScreen?
+    private var lastColorReconnect: ContinuousClock.Instant?
     private var legacySessionList = false
     private var activeOptions: ViewerOptions { readout.displayOptions.applying(to: options) }
 
@@ -147,6 +151,7 @@ struct StreamStartup {
     func reserve(_ host: Host, networks: [LocalSubnet] = LocalSubnet.current,
                  registry: ViewerSessions) throws {
         var aliases = Set<String>()
+        if let id = host.deviceId { aliases.insert("device:" + id) }
         if let url = host.url, let endpoint = try? Endpoint(url) {
             aliases.insert(endpoint.url.absoluteString)
         }
@@ -176,6 +181,7 @@ struct StreamStartup {
         let display: String?
         let layout: DisplayLayout
         var limit: Int?
+        var preserveAutomatic = false
     }
     private var displayStart: DisplayStart?
     private var videoLimit: Int? {
@@ -231,7 +237,7 @@ struct StreamStartup {
         learnedProfile = nil
         target = computer
         intentionalEnd = false
-        if !recovering { recoveryCount = 0 }
+        if !recovering { recoveryCount = 0; lastColorReconnect = nil }
         if !recovering && start == nil { downgrade = false }
         triedHEVC = false
         let damagedDefaults = ViewerOptions.needsReview()
@@ -270,6 +276,10 @@ struct StreamStartup {
                     }
                     guard generation == token else { return }
                     if status?.sameDevice == true { throw ViewerError("This is your own Mac.") }
+                    if let saved = profile?.deviceId ?? (computer.confirmedIdentity ? computer.deviceId : nil),
+                       let current = status?.deviceId, saved != current {
+                        throw SessionReviewError(message: "This address now identifies another computer. Verify it before saving a new profile.")
+                    }
                     if !skipDirect {
                         var address = secure == nil ? computer.direct : nil
                         if let status {
@@ -318,6 +328,9 @@ struct StreamStartup {
                         try Task.checkCancellation()
                         if let tail = computer.tail, let url = host.url, !url.isEmpty,
                            (try? Endpoint(url)) != tail { throw ViewerError("The LAN computer has a different identity.") }
+                        if let expected = status?.deviceId ?? profile?.deviceId, let current = host.deviceId, current != expected {
+                            throw SessionReviewError(message: "The LAN computer has a different device ID. Verify its address before pairing.")
+                        }
                         if host.screenRecording == false || host.accessibility == false { throw Signaling.Refusal.permission }
                         if !host.displays.isEmpty { _ = try host.selectedDisplay() }
                         if pairing != nil {
@@ -410,7 +423,7 @@ struct StreamStartup {
     private func startTransport(_ api: Signaling, host: Host, token: Int) async throws {
         do { try await open(api, host: host, token: token) }
         catch let stall as StalledTransport {
-            guard generation == token, !Task.isCancelled, mayAsk else { throw StartupTimeout.transport }
+            guard generation == token, !Task.isCancelled, mayAsk || colorDestination != nil else { throw StartupTimeout.transport }
             closeTransport()
             let route = api.isLAN ? "LAN" : "Tailscale"
             phase = .connecting("Retrying the \(route) connection…")
@@ -418,7 +431,7 @@ struct StreamStartup {
             guard generation == token, !Task.isCancelled else { throw CancellationError() }
             let current = try await api.status(timeout: 3)
             guard !current.invalidOwnership, current.sessions?.isEmpty == true,
-                  current.url == host.url, current.sameDevice == host.sameDevice else { throw Signaling.Refusal.conflict }
+                  current.url == host.url, current.deviceId == host.deviceId, current.sameDevice == host.sameDevice else { throw Signaling.Refusal.conflict }
             guard ContinuousClock.now - stall.start < .seconds(13) else { throw StartupTimeout.transport }
             readout.routeNote = "Retried \(route) after the first WebRTC connection stalled."
             readout.event(.retry)
@@ -431,6 +444,10 @@ struct StreamStartup {
         var host = initialHost
         acceptedViewers.removeAll()
         if host.sameDevice == true { throw Signaling.Refusal.conflict }
+        let expected = target?.profile?.deviceId ?? (target?.confirmedIdentity == true ? target?.deviceId : nil)
+        if let current = host.deviceId, let saved = expected, saved != current {
+            throw SessionReviewError(message: "The saved computer has a different device ID. Verify its address before reconnecting.")
+        }
         if host.sessionLocked == true { throw Signaling.Refusal.locked }
         if host.invalidOwnership { throw SessionReviewError(message: "Cannot verify active viewers. Refresh and try again.") }
         if let sessions = host.sessions, !sessions.isEmpty {
@@ -441,7 +458,7 @@ struct StreamStartup {
             mayAsk = false
             let before = Set(sessions.map(\.id))
             host = try await api.status()
-            guard let current = host.sessions, Set(current.map(\.id)).isSubset(of: before),
+            guard host.deviceId == initialHost.deviceId, let current = host.sessions, Set(current.map(\.id)).isSubset(of: before),
                   host.sameDevice != true, host.sessionLocked != true else { throw Signaling.Refusal.conflict }
             acceptedViewers = Set(current.map(\.id))
         }
@@ -450,7 +467,7 @@ struct StreamStartup {
             try await ask(.create, token: token)
             mayAsk = false
             let fresh = try await api.status()
-            guard generation == token, !Task.isCancelled, fresh.canOfferDesktop, fresh.url == host.url
+            guard generation == token, !Task.isCancelled, fresh.canOfferDesktop, fresh.url == host.url, fresh.deviceId == host.deviceId
             else { throw Signaling.Refusal.conflict }
             do {
                 let mode = try ScreenMode(size: CGSize(width: 1920, height: 1080), scale: 1)
@@ -485,7 +502,16 @@ struct StreamStartup {
         phase = .connecting(api.isLAN ? "Connecting over the LAN…" : "Connecting over Tailscale…")
         let hevc = !downgrade && options.codec != .h264 && HEVCDecoder.available && host.codecs?.contains("H265") == true
         triedHEVC = hevc
+        readout.retriedTransport = retryStart != nil
         readout.serverVersion = host.update?.current
+        readout.stylus = host.stylus == true
+        readout.hangul = Keyboard.supportsHangul(platform: host.platform, version: host.update?.current)
+        verifiedIdentity = host.deviceId
+        readout.stableIdentity = host.deviceId != nil
+        if var profile = learnedProfile ?? target?.profile, let id = host.deviceId, profile.deviceId == nil {
+            profile.deviceId = id
+            learnedProfile = profile
+        }
         readout.serverUpdate = host.update
         let row = host.displays.first { $0.id == display }
         let screen = displayStart?.layout == .windows ? options.screens.seats?[display]?.screen : nil
@@ -618,19 +644,21 @@ struct StreamStartup {
             }
         }
         phase = .connecting("Waiting for video and controls…")
-        try await monitor(rtc, startup: StreamStartup(start: retryStart ?? started, canRetry: mayAsk && retryStart == nil))
+        try await monitor(rtc, startup: StreamStartup(start: retryStart ?? started, canRetry: (mayAsk || colorDestination != nil) && retryStart == nil))
     }
 
     private func negotiate(_ api: Signaling, display: String, row: Host.Display?, screen: NSScreen?,
                            hevc: Bool, token: Int, viewerInitiated: Bool = false) async throws -> (Receiver, Answer, ContinuousClock.Instant) {
-        let destination = screen ?? NSApp.keyWindow?.screen ?? NSScreen.main
+        let destination = screen ?? colorDestination ?? NSApp.keyWindow?.screen ?? NSScreen.main
+        colorFallback = false
+        colorTransition = ColorTransition()
         loadMonitor(display)
         let initial = activeOptions.target(local: destination?.maximumFramesPerSecond ?? 60,
                                      remote: row?.refreshRate, multiple: linked != nil || group != nil || displayStart.map { $0.layout != .single } == true)
         readout.streamTarget = initial
         readout.captureEdge = videoLimit
         let policy = StreamPolicy(display: row, hevc: hevc, options: activeOptions,
-                                  headroom: destination?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1)
+                                  headroom: hevc && Receiver.supportsMain10 ? destination?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1 : 1)
         do {
             do {
                 return try await offer(api, display: display, policy: policy, token: token, viewerInitiated: viewerInitiated)
@@ -657,6 +685,7 @@ struct StreamStartup {
             remote = nil
             if let (api, id) = failed { await api.close(id) }
             guard generation == token else { throw CancellationError() }
+            colorFallback = true
             let legacy = StreamPolicy(display: nil, hevc: hevc, options: options, headroom: 1)
             return try await offer(api, display: display, policy: legacy, token: token, viewerInitiated: viewerInitiated)
         }
@@ -678,7 +707,7 @@ struct StreamStartup {
                       status.sessions?.contains(where: { $0.id == id }) ?? (!privacy && legacySessionList)
                 else { throw ViewerError("Cannot verify the active session. Transfer canceled.") }
                 if privacy {
-                    guard status.sameDevice == false, let url = status.url,
+                    guard status.sameDevice == false, status.deviceId == verifiedIdentity, let url = status.url,
                           let endpoint = try? Endpoint(url), endpoint == target?.tail
                     else { throw ViewerError("Cannot verify this session over HTTPS. Transfer canceled.") }
                 }
@@ -701,7 +730,7 @@ struct StreamStartup {
         clipboard.allowUpload = options.clipboardToRemote
         clipboard.allowDownload = options.clipboardFromRemote
         let rtc = try Receiver(clipboard: clipboard, hevc: policy.hevc, hdr: policy.hdr, restrictMedia: secureOnly, linked: linked != nil)
-        requestedHDR = policy.hdr
+        readout.requestedHDR = policy.hdr
         rtc.renderMeter.configure(mode: activeOptions.mode, jitter: 0)
         receiver = rtc
         rtc.onUpdate = { [weak self, weak rtc] in
@@ -718,7 +747,7 @@ struct StreamStartup {
         // Never let a stale approval replace a viewer that arrived meanwhile.
         let latest = try await api.status(timeout: 4)
         guard generation == token, !Task.isCancelled else { throw CancellationError() }
-        guard !latest.invalidOwnership, latest.sameDevice != true,
+        guard !latest.invalidOwnership, latest.sameDevice != true, latest.deviceId == verifiedIdentity,
               latest.displays.contains(where: { $0.id == display }) else { throw Signaling.Refusal.conflict }
         legacySessionList = latest.sessions == nil
         if latest.sessionLocked == true { throw Signaling.Refusal.locked }
@@ -750,7 +779,7 @@ struct StreamStartup {
             pendingAPI = nil
             try await ask(.reverse, token: token)
             let current = try await api.status()
-            guard generation == token, !Task.isCancelled, current.sameDevice == false,
+            guard generation == token, !Task.isCancelled, current.sameDevice == false, current.deviceId == verifiedIdentity,
                   current.sessions?.isEmpty == true, current.sessionLocked != true,
                   current.displays.contains(where: { $0.id == display }) else { throw Signaling.Refusal.conflict }
             offer.switchDirection = true
@@ -1073,6 +1102,10 @@ struct StreamStartup {
         job = Task { [self] in
             do {
                 readout.serverVersion = owner.readout.serverVersion
+                readout.stylus = owner.readout.stylus
+                readout.hangul = owner.readout.hangul
+                verifiedIdentity = owner.verifiedIdentity
+                readout.stableIdentity = owner.readout.stableIdentity
                 readout.serverUpdate = owner.readout.serverUpdate
                 readout.transferRoute = owner.readout.transferRoute
                 let row = owner.readout.displays.first { $0.id == display }
@@ -1241,6 +1274,7 @@ struct StreamStartup {
                     }
                 }
                 if phase != .live {
+                    colorDestination = nil
                     phase = .live
                     if let target, let (api, id) = remote {
                         if readout.activeDisplay != nil {
@@ -1317,7 +1351,7 @@ struct StreamStartup {
                                 displayStart = nil
                                 if start.layout != .single {
                                     showDisplays(start.layout)
-                                } else if let choice = start.display, readout.activeDisplay == choice {
+                                } else if !start.preserveAutomatic, let choice = start.display, readout.activeDisplay == choice {
                                     matcher?.choose(choice)
                                     readout.manual = choice
                                 }
@@ -1406,7 +1440,10 @@ struct StreamStartup {
                         readout.totalMbps = group.bandwidth(primary: performance.mbps)
                         group.evaluateQuality()
                     }
-                    if performance.pathChanged { readout.event(.pathChange) }
+                    if performance.pathChanged {
+                        readout.event(.pathChange)
+                        rtc.renderMeter.pathChanged()
+                    }
                     readout.record(performance)
                     tune(rtc, sample: performance)
                     previous = sample
@@ -1429,6 +1466,34 @@ struct StreamStartup {
         }
     }
 
+    private func adaptColor(_ row: Host.Display?, visible: Bool, now: ContinuousClock.Instant) -> Bool {
+        guard let row, let target, let surface, let screen = surface.window?.screen else { return false }
+        let wanted = StreamPolicy(display: row, hevc: triedHEVC && Receiver.supportsMain10,
+            options: activeOptions, headroom: screen.maximumPotentialExtendedDynamicRangeColorComponentValue).hdr
+        let changed = wanted != readout.requestedHDR
+        // A color change requires a new WebRTC session. Defer it when a reconnect
+        // would disturb input, a transfer, audio or the remote display arrangement.
+        let safe = visible && phase == .live && group == nil && linked == nil &&
+            row.kind == .physical && matcher?.allowsColorReconnect == true &&
+            !readout.inputBlocked && !readout.toolbarBusy && readout.benchmarkStart == nil &&
+            surface.visibleForPlayback && !surface.busy && (surface.stage?.capture.state ?? .off) == .off &&
+            !playback.ready && !playback.checking && !playback.settings.grab && !colorFallback &&
+            (lastColorReconnect.map { now - $0 > .seconds(15) } ?? true)
+        let note = colorFallback && wanted ? "HDR unavailable. Using SDR for this connection." :
+            changed ? (safe ? "Updating color after the display settles…" : "Color change pending. Reconnect to apply it now.") : nil
+        if readout.colorNote != note { readout.colorNote = note }
+        guard colorTransition.ready(display: row.id, wanted: wanted, requested: readout.requestedHDR,
+                                    safe: safe, now: now) else { return false }
+        let overrides = temporaryMonitors
+        let start = DisplayStart(display: row.id, layout: .single, preserveAutomatic: readout.manual == nil)
+        resumeFullScreen = surface.window is DisplayWindow
+        connect(target, tailscaleOnly: secureOnly, recovering: true, start: start, encrypted: requireHTTPS)
+        colorDestination = screen
+        lastColorReconnect = now
+        temporaryMonitors = overrides
+        return true
+    }
+
     private func tune(_ rtc: Receiver, sample: VideoPerformance) {
         guard let (api, id) = remote, !readout.switching, !readout.preparing, !Task.isCancelled else { return }
         let now = ContinuousClock.now
@@ -1440,10 +1505,7 @@ struct StreamStartup {
         wasHidden = hidden
         let row = readout.displays.first { $0.id == readout.activeDisplay }
         let options = activeOptions
-        let hdrPossible = options.allowHDR && options.codec != .h264 && row?.hdr == true &&
-            (surface?.window?.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1
-        let note = hdrPossible != requestedHDR ? "HDR capabilities changed. Reconnect to renegotiate color." : nil
-        if readout.colorNote != note { readout.colorNote = note }
+        if adaptColor(row, visible: !hidden, now: now) { return }
         if !hidden && tuning == nil { fitStream(row, rtc: rtc) }
         guard sizing == nil, tuning == nil, !rateFallback,
               retryTuningAfter.map({ ContinuousClock.now >= $0 }) ?? true else { return }
@@ -1517,6 +1579,7 @@ struct StreamStartup {
     }
 
     func disconnect() {
+        colorDestination = nil
         resumeFullScreen = false
         generation += 1
         consent?.resume(returning: false)

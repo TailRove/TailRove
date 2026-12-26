@@ -100,8 +100,8 @@ struct MonitorControls: View {
                 }
                 Toggle("Fit stream to window in Single view", isOn: setting(\.scaleToWindow))
                 Toggle("Reduce bandwidth when covered", isOn: setting(\.reduceCovered))
-                Toggle("Allow HDR on reconnect", isOn: setting(\.hdr))
-                    .disabled(!model.remembered)
+                Toggle("Allow automatic HDR", isOn: setting(\.hdr))
+                    .help("An idle single display can reconnect to change color. Data Saver and Low Data use SDR.")
                 Text("Low Data targets 30 FPS, 3 Mbps and up to 1080p. Capture size depends on host support.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

@@ -60,6 +60,10 @@ final class DesktopView: NSView {
         if receiver?.linked != true { receiver?.clipboard?.cancelCopy() }
     }
     private var keys = Set<UInt16>()
+    private var languageKey: String?
+    private weak var penOwner: DesktopView?
+    private var penPoint: Point?
+    private var penEraser = false
     private var paste: Task<Void, Never>?
     private var deferredKeys = [CapturedKeyboard.Stroke]()
     private var notice: NSView?
@@ -67,7 +71,7 @@ final class DesktopView: NSView {
     private weak var pinchTarget: DesktopView?
     private var pinchPoint = Point(x: 0, y: 0)
     private var buttons = Set<UInt8>()
-    var busy: Bool { pinchTarget != nil || receiver?.clipboard?.transfers?.busy == true || paste != nil || !buttons.isEmpty || crossing || !keys.isEmpty }
+    var busy: Bool { penPoint != nil || pinchTarget != nil || receiver?.clipboard?.transfers?.busy == true || paste != nil || !buttons.isEmpty || crossing || !keys.isEmpty }
     private var pointerArea: NSTrackingArea?
     private var last = Point(x: 0, y: 0)
     private var sequence: UInt32 = 0
@@ -257,12 +261,14 @@ final class DesktopView: NSView {
         paste = nil
         deferredKeys.removeAll()
         for code in keys.sorted() {
-            if let name = Keyboard.keys[code] { receiver?.send(Wire.key(name, down: false, mods: 0)) }
+            if let name = code == 104 ? languageKey : Keyboard.keys[code] { receiver?.send(Wire.key(name, down: false, mods: 0)) }
         }
+        languageKey = nil
         keys.removeAll()
     }
 
     @objc func releaseInput() {
+        endPen()
         receiver?.finishInput()
         for (_, tile) in tiles { tile.receiver?.finishInput() }
         endPinch()
@@ -330,7 +336,13 @@ final class DesktopView: NSView {
     }
 
     private func forward(_ stroke: CapturedKeyboard.Stroke) {
-        guard let name = Keyboard.keys[stroke.code] else { return }
+        if stroke.code == 104, stroke.down, languageKey == nil {
+            let source = NSTextInputContext.current?.selectedKeyboardInputSource ?? ""
+            languageKey = Keyboard.name(104, korean: source.lowercased().contains("korean"),
+                                        hangul: readout?.hangul == true)
+        }
+        guard let name = stroke.code == 104 ? languageKey : Keyboard.keys[stroke.code] else { return }
+        if stroke.code == 104 && !stroke.down { languageKey = nil }
         if stroke.down { keys.insert(stroke.code) }
         else if keys.remove(stroke.code) == nil { return }
         receiver?.send(Wire.key(name, down: stroke.down, mods: stroke.mods, repeated: stroke.repeated))
@@ -445,6 +457,12 @@ final class DesktopView: NSView {
         return down && up && released
     }
 
+    func sendHangul() -> Bool {
+        guard readout?.hangul == true, inputReady, !busy, (superview as? DesktopView)?.busy != true,
+              let receiver, receiver.send(Wire.key("HangulMode", down: true, mods: 0)) else { return false }
+        return receiver.send(Wire.key("HangulMode", down: false, mods: 0))
+    }
+
     func dragPoint(at screen: CGPoint) -> Point? {
         guard inputReady, let window else { return nil }
         let local = window.convertPoint(fromScreen: screen)
@@ -482,7 +500,64 @@ final class DesktopView: NSView {
         receiver?.send(Wire.pointer(point, mods: event.modifierFlags.wireBits, sequence: sequence))
     }
 
+    // The initiating surface owns the stroke until release, even in Combined.
+    private func endPen() {
+        defer { penOwner = nil; penPoint = nil; penEraser = false }
+        guard let owner = penOwner, let p = penPoint else { return }
+        owner.sequence &+= 1
+        owner.receiver?.send(PenFrame.encode(phase: .up, x: Double(p.x)/65535, y: Double(p.y)/65535,
+            pressure: 0, eraser: penEraser, sequence: owner.sequence))
+    }
+
+    private func tablet(_ event: NSEvent, down: Bool?) -> Bool {
+        guard event.type == .tabletPoint || event.subtype == .tabletPoint else {
+            if penPoint != nil && down != nil { endPen(); return true }
+            return false
+        }
+        let location = convert(event.locationInWindow, from: nil)
+        guard let owner = penOwner ?? target(at: location), owner.readout?.stylus == true else { return false }
+        guard window?.isKeyWindow == true, inputReady, owner.inputReady, buttons.isEmpty,
+              (penPoint != nil || (superview as? OverlaySurface)?.covers(event.locationInWindow) != true),
+              let point = Geometry.point(owner.convert(location, from: self), owner.video.frame, clamp: penPoint != nil)
+        else { endPen(); return true }
+        if down == false {
+            if penPoint != nil { penPoint = point }
+            endPen()
+            return true
+        }
+        if down == true {
+            endPen()
+            if stage?.capture.state == .paused { stage?.resumeCapture(on: .click) }
+            if paste != nil { releaseKeys() }
+            window?.makeFirstResponder(self)
+            penOwner = owner
+            penEraser = event.deviceID == eraserID
+        }
+        let phase: PenFrame.Phase = down == true ? .down : penOwner != nil ? .move : .hover
+        if penOwner != nil { penPoint = point }
+        owner.sequence &+= 1
+        let tilt = event.tilt
+        let packet = PenFrame.encode(phase: phase, x: Double(point.x)/65535, y: Double(point.y)/65535,
+            pressure: Double(event.pressure), tiltX: Double(tilt.x) * 90, tiltY: Double(tilt.y) * 90,
+            roll: Double(event.rotation), barrel: !event.buttonMask.isDisjoint(with: [.penLowerSide, .penUpperSide]), eraser: penEraser,
+            sequence: owner.sequence)
+        if owner.receiver?.send(packet, motion: phase == .hover) != true && phase != .hover { endPen() }
+        return true
+    }
+
+    private var eraserID: Int?
+    override func tabletProximity(with event: NSEvent) {
+        if !event.isEnteringProximity { endPen() }
+        eraserID = event.isEnteringProximity && event.pointingDeviceType == .eraser ? event.deviceID : nil
+        super.tabletProximity(with: event)
+    }
+
+    override func tabletPoint(with event: NSEvent) {
+        if !tablet(event, down: nil) { super.tabletPoint(with: event) }
+    }
+
     private func pointer(_ event: NSEvent, down: Bool? = nil) {
+        if tablet(event, down: down) || penPoint != nil { return }
         guard inputReady else { return }
         if down != nil { for (_, tile) in tiles { tile.receiver?.finishInput() } }
         if buttons.isEmpty, (superview as? OverlaySurface)?.covers(event.locationInWindow) == true { return }

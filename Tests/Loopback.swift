@@ -929,6 +929,24 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
               !policy(current, 2, .init(allowHDR: false)).hdr else {
             throw ViewerError("HDR capability or legacy fallback failed")
         }
+        var transition = ColorTransition()
+        let time = ContinuousClock.now
+        guard !policy(current, 2, .init(videoProfile: .saver)).hdr,
+              !policy(current, 2, .init(videoProfile: .economy)).hdr,
+              !transition.ready(display: "1", wanted: true, requested: false, safe: true, now: time),
+              !transition.ready(display: "1", wanted: true, requested: false, safe: false, now: time + .seconds(3)),
+              !transition.ready(display: "1", wanted: true, requested: false, safe: true, now: time + .seconds(4)),
+              !transition.ready(display: "2", wanted: true, requested: false, safe: true, now: time + .seconds(6)),
+              transition.ready(display: "2", wanted: true, requested: false, safe: true, now: time + .seconds(8)),
+              !transition.ready(display: "2", wanted: true, requested: true, safe: true, now: time + .seconds(12))
+        else { throw ViewerError("HDR reconnect policy changed") }
+        guard Keyboard.supportsHangul(platform: "macos", version: "2.5.1"),
+              !Keyboard.supportsHangul(platform: "macos", version: "2.5.0"),
+              !Keyboard.supportsHangul(platform: "macos", version: nil),
+              Keyboard.name(104, korean: true, hangul: true) == "HangulMode",
+              Keyboard.name(104, korean: false, hangul: true) == "Lang1",
+              Keyboard.name(104, korean: true, hangul: false) == "Lang1"
+        else { throw ViewerError("Korean input or Japanese layout fallback changed") }
         func payload(_ policy: StreamPolicy) throws -> [String: Any] {
             let data = try JSONEncoder().encode(policy.offer("sdp", display: "panel", client: "test", limit: 2304))
             return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
@@ -1323,6 +1341,32 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
             throw ViewerError("Swipe leaked across panes or sent the wrong direction")
         }
     }
+    // Exercise AppKit's tablet subtype in memory. No events are posted to macOS.
+    let tabletSession = Session()
+    tile.tileSession = tabletSession
+    guard !tile.sendHangul() else { throw ViewerError("Unsupported Hangul command") }
+    tabletSession.readout.hangul = true
+    tabletSession.readout.stylus = true
+    let previousCount = other.received.count
+    guard tile.sendHangul(), let pen = mouse(.leftMouseDown,720).cgEvent else {
+        throw ViewerError("Missing tablet or Korean input fixture")
+    }
+    pen.setIntegerValueField(.mouseEventSubtype, value: Int64(NSEvent.EventSubtype.tabletPoint.rawValue))
+    pen.setDoubleValueField(.mouseEventPressure, value: 0.6)
+    pen.setDoubleValueField(.tabletEventTiltX, value: 0.5)
+    guard let press = NSEvent(cgEvent: pen) else { throw ViewerError("Unable to create tablet event") }
+    root.mouseDown(with: press)
+    root.releaseInput()
+    for _ in 0..<60 where other.received.count < previousCount + 4 { try await Task.sleep(for: .milliseconds(20)) }
+    let tablet = Array(other.received.dropFirst(previousCount))
+    guard tablet.count == 4, tablet[0] == Wire.key("HangulMode", down: true, mods: 0),
+          tablet[1] == Wire.key("HangulMode", down: false, mods: 0),
+          tablet[2].count == 20, tablet[2].first == 9, tablet[2][1] & 3 == 1,
+          tablet[2][7] > 140, tablet[2][9] > 0, tablet[3].count == 20, tablet[3][1] & 3 == 3,
+          tablet[3][6] == 0, tablet[3][7] == 0, !root.busy
+    else { throw ViewerError("Native pressure, release or Hangul packet delivery failed \(tablet.map { $0.count })") }
+    tile.tileSession = nil
+    print("Tablet pressure, tilt, release on focus loss and Hangul input passed on a second WebRTC pane")
     print("End-to-end swipe targeting, thumb button, cancellation and letterbox checks passed")
     try await verifySpaces(root, host, other)
     try await verifySpaces(tile, other, host)

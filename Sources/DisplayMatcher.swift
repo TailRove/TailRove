@@ -103,6 +103,9 @@ struct DisplayBarrier {
         guard followsWindow, ownsExtension, let change, change.created else { return nil }
         return ScreenMode(change.applied)
     }
+    var allowsColorReconnect: Bool {
+        !closing && !changing && !ownsExtension && change == nil && !deferred && !companion
+    }
     var createdVirtual: Bool { change?.created == true }
     private(set) var ownsExtension = false
     var workspace: ((WorkspaceAction) async -> Bool)?

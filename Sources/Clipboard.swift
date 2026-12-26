@@ -71,13 +71,20 @@ import AppKit
         return count == remoteChange ? nil : count
     }
 
+    private var protected: Bool {
+        let markers: Set<NSPasteboard.PasteboardType> = [
+            .init("org.nspasteboard.ConcealedType"), .init("org.nspasteboard.TransientType")
+        ]
+        if !markers.isDisjoint(with: board.types ?? []) { return true }
+        return board.pasteboardItems?.contains { !markers.isDisjoint(with: $0.types) } == true
+    }
+
     // File and image staging opens a confirmation sheet. It never generates
     // a delayed paste into a different app after focus has moved.
     func offerTransfer(change: Int, from desktop: DesktopView) -> Bool {
         guard allowUpload, let transfers, board.changeCount == change else { return false }
         let types = board.types ?? []
-        guard !types.contains(.init("org.nspasteboard.ConcealedType")),
-              !types.contains(.init("org.nspasteboard.TransientType")) else { return false }
+        guard !protected else { return false }
         var sources = [URL]()
         var image: Data?
         if types.contains(.fileURL) {
@@ -100,18 +107,34 @@ import AppKit
         try Task.checkCancellation()
         cancelCopy()
         let types = board.types ?? []
-        guard !types.contains(.init("org.nspasteboard.ConcealedType")),
-              !types.contains(.init("org.nspasteboard.TransientType")) else {
+        guard !protected else {
             throw ViewerError("Protected clipboard content stays on this Mac.")
         }
-        guard !types.contains(.fileURL),
-              let text = board.string(forType: .string) ?? board.string(forType: .URL),
-              !text.isEmpty else { throw ViewerError("Copy text or a link to paste it remotely.") }
+        let items = board.pasteboardItems ?? []
+        guard !types.contains(.fileURL), !items.contains(where: { $0.types.contains(.fileURL) }) else {
+            throw ViewerError("Use file transfer to send files.")
+        }
+        // Read a matching text/HTML pair from the same item. Some applications
+        // supply only a link or an empty plain-text representation.
+        var text: String?
+        var html: String?
+        for item in items {
+            if let value = item.string(forType: .string), !value.isEmpty {
+                text = value
+                if writeFormatted != nil { html = item.string(forType: .html) }
+                break
+            }
+            if let link = item.string(forType: .URL), !link.isEmpty { text = link; break }
+        }
+        if text == nil {
+            let plain = board.string(forType: .string)
+            text = plain?.isEmpty == false ? plain : board.string(forType: .URL)
+        }
+        guard let text, !text.isEmpty else { throw ViewerError("Copy text or a link to paste it remotely.") }
         guard text.utf8.count <= Self.limit else { throw ViewerError("Clipboard text exceeds 2 MB.") }
         guard board.changeCount == change else { throw ViewerError("Clipboard changed. Paste again.") }
-        if let writeFormatted, let html = board.string(forType: .html), !html.isEmpty,
-           html.utf8.count + text.utf8.count <= Self.limit {
-            guard board.changeCount == change else { throw ViewerError("Clipboard changed. Paste again.") }
+        try Task.checkCancellation()
+        if let writeFormatted, let html, !html.isEmpty, html.utf8.count + text.utf8.count <= Self.limit {
             try await writeFormatted(text, html)
         } else {
             try await write(text)

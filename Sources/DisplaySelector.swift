@@ -484,6 +484,14 @@ struct DisplaySelector: View {
 
     private var spaces: some View {
         VStack(alignment: .leading, spacing: 5) {
+            if readout.hangul {
+                Button("Switch Korean / English · 한/영") {
+                    if readout.desktop?.sendHangul() != true {
+                        readout.desktop?.showNotice("Release held keys and wait for the display to reconnect.")
+                    }
+                    dismiss()
+                }.disabled(readout.inputBlocked || readout.preparing || readout.desktop?.inputReady != true)
+            }
             Text("Remote Spaces").font(.subheadline.weight(.semibold))
             ForEach(Array(spaceTargets.enumerated()), id: \.offset) { _, stream in
                 let index = rows.firstIndex { $0.id == stream.activeDisplay }

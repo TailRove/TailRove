@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Detect both advertised routes on TailRemote Server 2.5.1. Confirm LAN listeners against HTTPS, recognize previously saved device IDs and warn when an address changes identity. Older servers keep their address-based checks.
+- Send pressure, tilt, rotation and pen releases from a Mac drawing tablet when the host supports pen input. Use the display menu to switch Korean and English input on supported Macs.
+- Verify Main10 hardware support before requesting HDR. An idle single physical display can reconnect automatically when the monitor changes. Data Saver and Low Data use SDR.
+- Drop obsolete video jitter estimates on network changes. Diagnostics now distinguish requested color from received color and show startup retries, host capabilities and playback timing.
+- Read matching clipboard text and formatting together. Keep private items local and handle links with empty text.
+
 - When the first WebRTC connection stalls, the viewer starts the network checks on retry. This can restore video and controls when macOS delays incoming checks. Tailscale-only connections stay on Tailscale.
 - Preserve unrelated files during update rollback and reject malformed macOS requirements before installing.
 - Explain paused input in the toolbar, expose connection details to assistive controls and point workspace help to Settings → Access.

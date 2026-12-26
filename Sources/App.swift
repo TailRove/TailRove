@@ -241,7 +241,7 @@ struct ViewerWindow: View {
         .sheet(isPresented: $edit) { editor }
         .sheet(item: $saving) { device in
             Editor(name: device.name, address: device.tail?.url.absoluteString ?? "",
-                   local: device.direct?.url.absoluteString ?? "", editing: false) { label, link, local in
+                   local: device.tail == nil ? device.direct?.url.absoluteString ?? "" : "", editing: false) { label, link, local in
                 try saveComputer(label, link, local, original: nil)
                 saving = nil
             }

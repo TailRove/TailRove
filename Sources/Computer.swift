@@ -29,6 +29,7 @@ struct Computer: Codable, Identifiable, Equatable {
     var address: String
     var lanAddress: String?
     var manualLAN: Bool?
+    var deviceId: String?
     private(set) var fingerprint: String?
 
     var tail: Endpoint? { try? Endpoint(address) }
@@ -91,6 +92,7 @@ struct Computer: Codable, Identifiable, Equatable {
         var copy = self
         copy.name = name
         if address != self.address || local != lanAddress {
+            copy.deviceId = nil
             copy.address = address
             copy.lanAddress = local
             copy.manualLAN = local != nil
@@ -102,10 +104,12 @@ struct Computer: Codable, Identifiable, Equatable {
     // Only HTTPS status may introduce a new destination for a Tailscale-bound secret.
     func verified(with host: Host, networks: [LocalSubnet] = LocalSubnet.current) -> (Self, LANAddress)? {
         guard let tail else { return nil }
+        if let deviceId, let current = host.deviceId, deviceId != current { return nil }
         if let url = host.url, !url.isEmpty, (try? Endpoint(url)) != tail { return nil }
         guard let lan = LANAddress.preferred(for: host, matching: manualLAN == true ? lanAddress : nil,
                                              networks: networks) else { return nil }
         var copy = self
+        copy.deviceId = host.deviceId ?? deviceId
         copy.lanAddress = lan.url.absoluteString
         let mac = host.lan?.first { $0.ip == lan.ip }?.mac
         copy.fingerprint = mac.flatMap { copy.identity($0) }
@@ -164,6 +168,7 @@ struct Computer: Codable, Identifiable, Equatable {
 
         if let tail, let host = await status(tail) {
             guard host.sameDevice != true else { return .offline }
+            if let deviceId, let current = host.deviceId, current != deviceId { return .offline }
             if let url = host.url, !url.isEmpty, (try? Endpoint(url)) != tail { return .offline }
             guard let (_, lan) = verified(with: host, networks: networks),
                   await responds(lan) != .unavailable else { return .tail }

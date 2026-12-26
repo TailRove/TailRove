@@ -89,6 +89,9 @@ extension VideoReadout {
         return """
         TailRove \(SessionReport.clientBuild) · Server \(SessionReport.version(serverVersion))
         Setup \(lan ? "LAN" : "HTTPS") · Media \(route) · \(codec) · \(color?.rawValue ?? "—")
+        WebRTC startup \(retriedTransport ? "retried" : "first attempt") · Requested color \(requestedHDR ? "HDR10" : "SDR")
+        Stable identity \(stableIdentity ? "available" : "unavailable") · Tablet \(stylus ? "pen" : "pointer")
+        Playback timing \(value.metal ? "Metal" : bufferPolicy)
         Native \(source) · Requested \(requested)
         Delivered \(Int(raster.width)) × \(Int(raster.height))
         \(profile.rawValue) · \(target) · \(mode.rawValue)

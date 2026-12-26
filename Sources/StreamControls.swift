@@ -125,6 +125,26 @@ struct StreamGovernor {
 extension StreamPolicy {
     init(display: Host.Display?, hevc: Bool, options: ViewerOptions, headroom: CGFloat) {
         self.init(display: display, hevc: hevc && options.codec != .h264,
-                  allowHDR: options.allowHDR, automatic: options.codec == .auto, headroom: headroom)
+                  allowHDR: options.allowHDR && options.videoProfile != .saver && options.videoProfile != .economy,
+                  automatic: options.codec == .auto, headroom: headroom)
+    }
+}
+
+// Wait for a stable screen and an idle viewer. A server that rejected HDR
+// must never enter an automatic reconnect loop.
+struct ColorTransition {
+    private var since: ContinuousClock.Instant?
+    private var display: String?
+    mutating func ready(display: String, wanted: Bool, requested: Bool, safe: Bool,
+                        now: ContinuousClock.Instant) -> Bool {
+        guard wanted != requested, safe else { since = nil; return false }
+        if self.display != display || since == nil {
+            self.display = display
+            since = now
+            return false
+        }
+        guard let since, now - since >= .seconds(2) else { return false }
+        self.since = nil
+        return true
     }
 }

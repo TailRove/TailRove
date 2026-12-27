@@ -1,8 +1,8 @@
 # TailRove
 
-[Download for Mac](https://github.com/mriverodorta/TailRove/releases/download/v1.9.3/TailRove-1.9.3-arm64-notarized.dmg) · [What’s new in 1.9.3](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [Installation guide](https://tailrove.com/#install)
+[Download for Mac](https://github.com/mriverodorta/TailRove/releases/download/v1.9.4/TailRove-1.9.4-arm64-notarized.dmg) · [What’s new in 1.9.4](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [Installation guide](https://tailrove.com/#install)
 
-**TailRove 1.9.3** fixes HDR10 wrapping in both toolbars. Separate pills show the active media route and video range side by side. It supports TailRemote Server 2.5.1 and keeps compatibility with older hosts. [Read the migration notes](#moving-from-tailremote-client).
+**TailRove 1.9.4** renames older installations to **TailRove.app** in Finder on first launch after the update. It supports TailRemote Server 2.5.1 and keeps compatibility with older hosts. [Read the migration notes](#moving-from-tailremote-client).
 
 Independent native SwiftUI viewer for Apple Silicon Macs running macOS 14 or later. The viewer supports Tailscale HTTPS and trusted LAN connections, WebRTC for hardware HEVC or H.264 video and input, and AVFoundation for rendering with a Metal fallback. The remote session runs without a browser or WebView. The viewer does not serve a desktop. First-party app code uses Swift with SwiftUI, AppKit and system frameworks. The embedded native WebRTC library includes Objective-C and C++. The release build checks that both Mach-O binaries contain only arm64 code.
 
@@ -10,16 +10,18 @@ Independent native SwiftUI viewer for Apple Silicon Macs running macOS 14 or lat
 
 ### Moving from TailRemote Client
 
-Disconnect all viewers before updating. Version 1.8.0 introduced the TailRove name and the current update feed. The app shows **TailRove** even if Finder still calls the bundle `TailRemote Client.app`. Future updates use the TailRove repository.
+Disconnect all viewers before updating. Version 1.8.0 introduced the TailRove name and the current update feed. Through 1.9.3, Finder could still show `TailRemote Client.app`. Future updates use the TailRove repository.
 
-**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download **TailRove-1.9.3-arm64-notarized.dmg** or the latest stable TailRove image and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
+**Finder name in 1.9.4** — The first normal launch after updating renames an existing `TailRemote Client.app` to `TailRove.app` in the same Applications folder. The updater still checks the original path before reopening. The rename keeps the bundle identifier, signing identity, settings and pairing files. If the app belongs to another user, the folder is not writable, recovery is incomplete or the new name already exists, TailRove keeps the old filename. Shortcuts that store an absolute path may need updating.
 
-**Already on TailRove?** Choose **TailRove → Check for Updates…**, then **Install Now** or **Install on Restart**. Version 1.9.2 updates directly. Public versions 1.8.0 through 1.9.1 automatically use the transition package, even when skipping releases. The transition verifies and opens the Developer ID viewer in place. macOS may ask you to approve access again. If the launch check fails, reopen the viewer to retry.
+**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download **TailRove-1.9.4-arm64-notarized.dmg** or the latest stable TailRove image and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
+
+**Already on TailRove?** Choose **TailRove → Check for Updates…**, then **Install Now** or **Install on Restart**. Versions 1.9.2 and 1.9.3 update directly. Public versions 1.8.0 through 1.9.1 automatically use the transition package, even when skipping releases. The transition verifies and opens the Developer ID viewer in place. macOS may ask you to approve access again. If the launch check fails, reopen the viewer to retry.
 
 ### Download and verify
 
 1. Download the Apple silicon DMG ending in `-notarized.dmg` and matching SHA-256 file from the [latest stable release](https://github.com/mriverodorta/TailRove/releases/latest). Run the separate [TailRemote](https://github.com/LewisOrton/tailremote) host on the remote computer.
-2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.9.3-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
+2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.9.4-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
 3. Copy **TailRove** into Applications. If you already have a local development build, keep it and install the public copy in your personal `~/Applications` folder. Public builds use their own settings, pairing records and macOS permission identity. Eject the disk image.
 4. Open TailRove. The direct download uses Developer ID signing and carries an Apple notarization ticket. Keep Gatekeeper enabled. Stop if macOS reports damage or malware. The other image, without `-notarized`, serves only the old updater.
 
@@ -311,7 +313,7 @@ For every subsequent build, run:
 scripts/build.sh
 ```
 
-A local development build keeps `.build/TailRove.app` and installs a verified copy at `/Applications/TailRove.app`. A matching previous development installation can keep its existing `TailRemote Client.app` path. Search for **TailRove** in Raycast to launch the viewer. **TailRemote** is the separate host. The installer registers the new copy with macOS without launching it. If the viewer is open, quit and reopen it to use the update.
+A local development build keeps `.build/TailRove.app` and installs a verified copy at `/Applications/TailRove.app`. The installer updates a matching older development copy in place. On launch, the viewer adopts the new filename when available. Search for **TailRove** in Raycast to launch the viewer. **TailRemote** is the separate host. The installer registers the new copy with macOS without launching it. If the viewer is open, quit and reopen it to use the update.
 
 The build verifies the pinned [WebRTC M158 archive](https://github.com/stasel/WebRTC/releases/tag/158.0.0), runs protocol checks and a synthetic two-peer video and input test, generates the icon and signs the app locally. The build removes temporary archives and compiler modules on exit. Supply `WEBRTC_ARCHIVE` with a local archive path to build offline. For an interactive window test, `scripts/build.sh --test-only --check-visibility` opens two temporary viewer windows, tests regular and full-screen layouts, and checks focus, placement and stream continuity. It uses two local displays when available. The optional `scripts/build.sh --check-host` also checks the local TailRemote host's HTTPS status and same-device detection.
 

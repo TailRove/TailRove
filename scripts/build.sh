@@ -66,6 +66,14 @@ swiftc "${common[@]}" "${core_module[@]}" -swift-version 6 -warnings-as-errors -
     Packages/TailRoveCore/Tests/TailRoveCoreTests/CoreTests.swift -o "$work/core-tests"
 "$work/core-tests"
 if $test_only; then
+    fixture="$work/TailRemote Client.app"
+    mkdir -p "$fixture/Contents/MacOS"
+    cp Info.plist "$fixture/Contents/"
+    plutil -insert ViewerBuildTime -integer 42 "$fixture/Contents/Info.plist"
+    swiftc "${common[@]}" "${core_module[@]}" -swift-version 6 -warnings-as-errors \
+        Sources/{ViewerUpdate,InstallName}.swift Tests/InstallNameTests.swift -o "$fixture/Contents/MacOS/TailRove"
+    codesign --force --options runtime --sign - "$fixture"
+    "$fixture/Contents/MacOS/TailRove" test-argument
     swiftc -swift-version 6 -warnings-as-errors -typecheck -D PUBLIC_RELEASE -D SIGNING_TRANSITION \
         -target arm64-apple-macosx14.0 -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}" -I "$work" \
         Sources/ViewerUpdate.swift scripts/SigningTransition.swift

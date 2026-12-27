@@ -11,8 +11,8 @@ enum ViewerUpdate {
     #else
     static let identifier = "local.tailremoteclient.viewer"
     #endif
-    // Never change the designated requirement or move a user's running installation.
-    // First-time installs use TailRove. A bridge can keep its old path indefinitely.
+    // Always update the running path. Only the updated viewer can rename it
+    // on normal startup, after the installer's launch check has finished.
     static func installation(running: URL, directories: [URL]) -> URL {
         for directory in directories {
             for name in ["TailRove.app", "TailRemote Client.app"] {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.9.4](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.4) · Finder filename fix
+
+- Rename an older `TailRemote Client.app` installation to `TailRove.app` on its first normal launch after updating. Keep it in the same Applications folder and preserve its signing identity and settings. Leave the original name in place if the destination is occupied or the rename is unsafe.
+- Restore the previous filename if the viewer cannot restart under the new name. Shortcuts that use the old absolute path may need updating.
+
 ## [1.9.3](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.3) · Toolbar layout fix
 
 - Fix the split HDR10 label in the window title bar and floating full-screen toolbar. LAN or Tail now sits beside HDR10 or SDR in a separate pill.

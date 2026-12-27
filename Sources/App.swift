@@ -44,6 +44,14 @@ enum ClientEntry {
             AudioRecovery.run(args)
             return
         }
+        do { try ViewerUpdate.adoptTailRoveName() }
+        catch {
+            let alert = NSAlert()
+            alert.messageText = "TailRove could not reopen"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+            return
+        }
         TailRoveApp.main()
     }
 }

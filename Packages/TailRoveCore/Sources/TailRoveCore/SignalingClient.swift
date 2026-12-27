@@ -194,12 +194,17 @@ public final class SignalingClient: Sendable {
 
     @MainActor public var virtualRefresh = 60
 
-    public func setPhysical(_ display: Host.Display, to mode: ScreenMode?, session: String) async throws -> Host.Display {
+    public func setPhysical(_ display: Host.Display, to mode: ScreenMode?, session: String,
+                            scope: ViewerScope? = nil) async throws -> Host.Display {
         let current = try await status()
-        guard current.sessions?.map(\.id) == [session],
+        guard current.sessions?.map(\.id) == [session], !current.invalidOwnership,
+              current.sameDevice != true, current.sessionLocked != true, scope?.matches(current) != false,
               let row = current.displays.first(where: { $0.id == display.id }),
               (try? Self.checkedID(row.id)) != nil,
-              row.isVirtual == false, row.kind == .physical, ScreenMode(row) == ScreenMode(display),
+              row.isVirtual == false, row.kind == .physical, display.isVirtual == false,
+              let w = row.width, let h = row.height, let x = row.pixelWidth, let y = row.pixelHeight,
+              min(w, h, x, y) > 0, display.width == w, display.height == h,
+              display.pixelWidth == x, display.pixelHeight == y,
               mode.map({ row.physicalModes.contains($0) }) ?? (row.canRestore == true) else {
             throw ViewerError("The display changed or another viewer is connected.")
         }
@@ -210,8 +215,11 @@ public final class SignalingClient: Sendable {
         return applied
     }
 
-    public func wake(_ peer: Host.WakePeer) async throws {
-        guard !isLAN, try await status(timeout: 4).wakeablePeers?.peers.contains(where: {
+    public func wake(_ peer: Host.WakePeer, scope: ViewerScope? = nil) async throws {
+        guard !isLAN else { throw Refusal.denied }
+        let host = try await status(timeout: 4)
+        try Task.checkCancellation()
+        guard scope?.matches(host) != false, host.wakeablePeers?.peers.contains(where: {
             $0.id == peer.id && $0.mac == peer.mac && $0.broadcast == peer.broadcast && $0.name == peer.name
         }) == true else { throw ViewerError("The computer is no longer available to wake.") }
         let body = try JSONEncoder().encode(["mac": peer.mac, "broadcast": peer.broadcast])

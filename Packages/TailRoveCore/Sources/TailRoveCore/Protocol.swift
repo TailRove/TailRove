@@ -187,7 +187,8 @@ extension Host {
         let ids = sessions?.map(\.id) ?? []
         let total = try? c.decode(Int.self, forKey: .connections)
         invalidOwnership = (c.contains(.sessions) && sessions == nil) ||
-            (c.contains(.connections) && total != ids.count) || ids.contains("") || Set(ids).count != ids.count
+            (c.contains(.connections) && total != ids.count) || ids.contains { (try? SignalingClient.checkedID($0)) == nil } ||
+            Set(ids).count != ids.count
         if invalidOwnership { sessions = nil }
     }
 }
@@ -222,6 +223,27 @@ extension Host.Display {
         height = try fields.decodeIfPresent(Int.self, forKey: .height)
         pixelWidth = try fields.decodeIfPresent(Int.self, forKey: .pixelWidth)
         pixelHeight = try fields.decodeIfPresent(Int.self, forKey: .pixelHeight)
+    }
+}
+
+/// A snapshot of the exact viewer group authorized for an operation.
+/// Missing membership is allowed only on the original legacy connection.
+public struct ViewerScope: Sendable, Equatable {
+    public let deviceID: String?
+    public let sessions: Set<String>
+    public let legacy: Bool
+
+    public init(deviceID: String?, sessions: Set<String>, legacy: Bool = false) {
+        self.deviceID = deviceID
+        self.sessions = sessions
+        self.legacy = legacy
+    }
+
+    public func matches(_ host: RemoteHost) -> Bool {
+        guard !sessions.isEmpty, !host.invalidOwnership, host.sameDevice != true,
+              host.deviceId == deviceID, host.sessionLocked != true else { return false }
+        guard let members = host.sessions else { return legacy && sessions.count == 1 }
+        return members.count == sessions.count && Set(members.map(\.id)) == sessions
     }
 }
 

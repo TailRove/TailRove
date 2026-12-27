@@ -22,6 +22,28 @@ private enum Contract {
         let host = try JSONDecoder().decode(RemoteHost.self, from: Data(json.utf8))
         let modern = try JSONDecoder().decode(RemoteHost.self, from: Data(#"{"displays":[],"deviceId":"abcdefghijklmnop","stylus":true}"#.utf8))
         let malformed = try JSONDecoder().decode(RemoteHost.self, from: Data(#"{"displays":[],"deviceId":"bad","stylus":"true"}"#.utf8))
+        let solo = ViewerScope(deviceID: modern.deviceId, sessions: ["first"])
+        let group = ViewerScope(deviceID: modern.deviceId, sessions: ["first", "second"])
+        let legacy = ViewerScope(deviceID: nil, sessions: ["first"], legacy: true)
+        func status(_ members: [String], locked: Bool = false, local: Bool = false) throws -> RemoteHost {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "displays": [], "deviceId": "abcdefghijklmnop", "sessionLocked": locked,
+                "sameDevice": local, "sessions": members.map { ["id": $0] }
+            ])
+            return try JSONDecoder().decode(RemoteHost.self, from: data)
+        }
+        let first = try status(["first"])
+        let pair = try status(["second","first"])
+        let invalid = try status(["bad/id"])
+        var changed = first
+        changed.deviceId = nil
+        guard solo.matches(first), !solo.matches(changed), !solo.matches(pair), !group.matches(first),
+              group.matches(pair), !solo.matches(modern), !legacy.matches(host),
+              !solo.matches(try status(["first"], locked: true)), !solo.matches(try status(["first"], local: true)),
+              !group.matches(try status(["first","other"])), !group.matches(try status(["first","first"])),
+              invalid.invalidOwnership, invalid.sessions == nil, !legacy.matches(invalid),
+              legacy.matches(try JSONDecoder().decode(RemoteHost.self, from: Data(#"{"displays":[]}"#.utf8)))
+        else { throw ViewerError("Incorrect active session scope") }
         let pen = PenFrame.encode(phase: .down, x: 0.5, y: 2, pressure: 0.25, tiltX: -1, tiltY: 90,
                                   azimuth: 360, roll: -90, barrel: true, eraser: true, sequence: 0x11223344)
         guard host.deviceId == nil, host.stylus == nil, modern.stylus == true,

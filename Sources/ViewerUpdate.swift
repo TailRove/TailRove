@@ -100,7 +100,13 @@ enum ViewerUpdate {
         return rule
     }
 
+    // Two installations in one Applications directory can have the same build.
     static func recovery(_ installed: URL, build: Int) -> URL {
+        installed.deletingLastPathComponent()
+            .appendingPathComponent(".TailRove-Recovery-\(installed.lastPathComponent)-\(build)", isDirectory: true)
+    }
+
+    static func oldRecovery(_ installed: URL, build: Int) -> URL {
         installed.deletingLastPathComponent()
             .appendingPathComponent(".TailRemoteClient-Recovery-\(build)", isDirectory: true)
     }
@@ -122,25 +128,55 @@ enum ViewerUpdate {
         return probe.terminationReason == .exit && probe.terminationStatus == 0
     }
 
-    // Remove only the previous verified bundle. Never delete unrelated files.
+    // The old release key can identify a predecessor for deletion only. Never use
+    // it to authorize installation in the Developer ID viewer.
+    private static func transitionPredecessor(_ app: URL, installed: URL, build: Int) -> SecRequirement? {
+        #if PUBLIC_RELEASE
+        guard let installedInfo = try? Data(contentsOf: installed.appendingPathComponent("Contents/Info.plist")),
+              let installedDict = try? PropertyListSerialization.propertyList(from: installedInfo, format: nil) as? [String: Any],
+              let hash = installedDict["ViewerPreviousSigner"] as? String,
+              hash.count == 40, hash.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        var legacy: SecRequirement?
+        let text = "identifier \"\(identifier)\" and certificate leaf = H\"\(hash)\""
+        guard SecRequirementCreateWithString(text as CFString, [], &legacy) == errSecSuccess, let legacy,
+              (try? verify(app, using: legacy)) == build - 1,
+              let info = try? Data(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
+              let dict = try? PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any],
+              dict["ViewerSigningTransition"] as? Bool == true else { return nil }
+        return legacy
+        #else
+        return nil
+        #endif
+    }
+
+    // Remove only verified predecessors, oldest first. A successful handoff may
+    // cross once from the new recovery name to the original updater's name.
     static func confirm(_ installed: URL, build: Int, using rule: SecRequirement) throws {
         guard try verify(installed, using: rule) == build else { return }
-        // Follow only the signed, strictly descending predecessor chain.
-        // Remove the oldest first so a failed cleanup can resume next launch.
         var next = build
-        var chain = [(URL, URL, Int)]()
+        var expected = rule
+        var crossed = false
+        var chain = [(URL, URL, Int, SecRequirement)]()
         while next > 0 {
-            let folder = recovery(installed, build: next)
+            let files = FileManager.default
+            var folder = recovery(installed, build: next)
+            if !files.fileExists(atPath: folder.path) { folder = oldRecovery(installed, build: next) }
             let backup = folder.appendingPathComponent(installed.lastPathComponent)
-            guard FileManager.default.fileExists(atPath: backup.path),
-                  try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
-                  let prior = try? verify(backup, using: rule), prior > 0, prior < next else { break }
-            chain.append((folder, backup, prior))
+            guard files.fileExists(atPath: backup.path),
+                  try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else { break }
+            var prior = try? verify(backup, using: expected)
+            if prior == nil, !crossed, let previous = transitionPredecessor(backup, installed: installed, build: next) {
+                expected = previous
+                crossed = true
+                prior = next - 1
+            }
+            guard let prior, prior > 0, prior < next else { break }
+            chain.append((folder, backup, prior, expected))
             next = prior
         }
-        for (folder, backup, prior) in chain.reversed() {
+        for (folder, backup, prior, authority) in chain.reversed() {
             guard try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
-                  try verify(backup, using: rule) == prior else { return }
+                  try verify(backup, using: authority) == prior else { return }
             try FileManager.default.removeItem(at: backup)
             _ = rmdir(folder.path)
         }
@@ -153,10 +189,23 @@ enum ViewerUpdate {
 
     static func replace(_ candidate: URL, at destination: URL, using rule: SecRequirement,
                         launch: (URL, Int) -> Bool) throws {
+        try replaceChecked(candidate, at: destination, currentRule: rule, candidateRule: rule, launch: launch)
+    }
+
+    #if SIGNING_TRANSITION
+    // Only the one-shot migration executable can change signing identities.
+    static func migrate(_ candidate: URL, at destination: URL, to target: SecRequirement,
+                        launch: (URL, Int) -> Bool) throws {
+        try replaceChecked(candidate, at: destination, currentRule: runningRule(), candidateRule: target, launch: launch)
+    }
+    #endif
+
+    private static func replaceChecked(_ candidate: URL, at destination: URL, currentRule rule: SecRequirement,
+                               candidateRule: SecRequirement, launch: (URL, Int) -> Bool) throws {
         let files = FileManager.default
         let exists = files.fileExists(atPath: destination.path)
         let current = exists ? try verify(destination, using: rule) : 0
-        let newer = try verify(candidate, using: rule)
+        let newer = try verify(candidate, using: candidateRule)
         guard newer > current else { throw ViewerError("Select a newer build of TailRove.") }
         let folder = recovery(destination, build: newer)
         guard mkdir(folder.path, 0o700) == 0 else {
@@ -174,7 +223,7 @@ enum ViewerUpdate {
             }
         }
         try files.copyItem(at: candidate, to: copy)
-        guard try verify(copy, using: rule) == newer,
+        guard try verify(copy, using: candidateRule) == newer,
               try !exists || verify(destination, using: rule) == current,
               renamex_np(copy.path, destination.path, UInt32(exists ? RENAME_SWAP : RENAME_EXCL)) == 0 else {
             throw ViewerError("Cannot replace the installed viewer. Check Applications permissions.")
@@ -182,7 +231,7 @@ enum ViewerUpdate {
         removeCandidate = false
         keep = exists
         guard launch(destination, newer) else {
-            guard (try? verify(destination, using: rule)) == newer,
+            guard (try? verify(destination, using: candidateRule)) == newer,
                   (!exists || (try? verify(copy, using: rule)) == current),
                   renamex_np(destination.path, copy.path, UInt32(exists ? RENAME_SWAP : RENAME_EXCL)) == 0 else {
                 throw ViewerError("Cannot undo update. Check " + folder.path)

@@ -9,7 +9,7 @@ version=$1
 signer=$(developer_identity)
 profile=${TAILROVE_NOTARY_PROFILE:-TailRove-Notary}
 out="$PWD/.build/developer-id/$version"
-name="TailRove-$version-arm64.dmg"
+name="TailRove-$version-arm64-notarized.dmg"
 image="$out/$name"
 app="$out/TailRove.app"
 [[ -s "$image" && ! -e "$out/verified" ]] || { echo "Missing candidate or already finalized." >&2; exit 1; }

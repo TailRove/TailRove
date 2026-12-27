@@ -2,7 +2,12 @@
 
 ## Unreleased
 
-- Prepare Developer ID signing and private notarization for Mac downloads.
+## [1.9.2](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.2) · Apple notarization and automatic signing transition
+
+- Download the Developer ID signed, Apple-notarized Mac viewer. Choose the image ending in `-notarized.dmg` for a manual installation.
+- Update directly from public TailRove 1.8.0, 1.9.0 or 1.9.1. The original updater selects the required signing transition, even after skipping versions. The transition verifies and installs the bundled notarized viewer at the same path. macOS may request permission again.
+- Keep separate recovery folders for TailRove.app and TailRemote Client.app. Restore the transition if the new launch check fails. Clean up verified predecessors after the viewer starts.
+- Continue using the installed TailRemote Server. TailRemote Client 1.7.2 and earlier still need the manual migration because their old feed cannot follow the repository rename.
 
 ## [1.9.1](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.1) · More reliable reconnects and session checks
 

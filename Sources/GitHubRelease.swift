@@ -52,7 +52,10 @@ struct GitHubRelease: Sendable {
     var image: URL { URL(string: Self.location(version))! }
 
     static func location(_ version: String) -> String {
-        "https://github.com/\(repository)/releases/download/v\(version)/TailRove-\(version)-arm64.dmg"
+        // The original filename is reserved for pre-Developer-ID viewers.
+        // Never offer that package to a migrated viewer.
+        let suffix = ReleaseVersion(version).map { $0.numbers.lexicographicallyPrecedes([1, 9, 2]) } == true ? "" : "-notarized"
+        return "https://github.com/\(repository)/releases/download/v\(version)/TailRove-\(version)-arm64\(suffix).dmg"
     }
 
     private struct Response: Decodable {

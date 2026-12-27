@@ -15,7 +15,7 @@ else
     signer=$(scripts/release-signing.sh)
 fi
 identifier=com.mriverodorta.TailRemoteClient
-work=$(mktemp -d /private/tmp/TailRove-hosted.XXXXXXXX)
+work=$(mktemp -d /private/tmp/TailRove-trial.XXXXXXXX)
 mounted=false
 cleanup() {
     if $mounted; then hdiutil detach -quiet "$work/volume" || return 1; fi
@@ -25,7 +25,9 @@ trap cleanup EXIT
 product=TailRove
 bundle=TailRove
 if [[ "$1" =~ ^1\.[0-7]\. ]]; then product=TailRemoteClient; bundle="TailRemote Client"; fi
-name="$product-$1-arm64.dmg"
+suffix=""
+if $developer; then suffix=-notarized; fi
+name="$product-$1-arm64$suffix.dmg"
 curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 67108864 --max-time 120 --retry 2 \
     "https://github.com/mriverodorta/TailRove/releases/download/v$1/$name" -o "$work/$name"
 codesign --verify --strict -R="identifier \"$identifier.release\" and certificate leaf = H\"$signer\"" "$work/$name"
@@ -41,7 +43,22 @@ mounted=false
 if $developer; then verify_developer_app "$work/TailRove.app"; fi
 source scripts/core.sh
 compile_core -Osize
+src=Sources
+if ! $developer; then
+    [[ "$1" == 1.8.0 || "$1" == 1.9.0 || "$1" == 1.9.1 ]] || exit 2
+    git archive "v$1" Sources/{Protocol,ViewerUpdate,GitHubRelease,ReleaseImage}.swift | tar -xf - -C "$work"
+    src="$work/Sources"
+fi
 swiftc "${core_module[@]}" -D PUBLIC_RELEASE -swift-version 6 -warnings-as-errors -target arm64-apple-macosx14.0 \
-    -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}" Sources/{Protocol,ViewerUpdate,GitHubRelease,ReleaseImage}.swift \
+    -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}" "$src/"{Protocol,ViewerUpdate,GitHubRelease,ReleaseImage}.swift \
     Tests/HostedUpdate.swift -o "$work/verify"
 "$work/verify" "$work/TailRove.app" "$1" "$2" "identifier \"$identifier\" and certificate leaf = H\"$signer\""
+
+if ! $developer && [[ "$2" != 1.9.0 && "$2" != 1.9.1 ]]; then
+    source scripts/developer-id.sh
+    "$work/TailRove.app/Contents/MacOS/TailRove" --trial
+    verify_developer_app "$work/TailRove.app"
+    spctl --assess --type execute -vv "$work/TailRove.app"
+    [[ "$(plutil -extract ViewerReleaseVersion raw "$work/TailRove.app/Contents/Info.plist")" == "$2" ]]
+    echo "Hosted signing transition verified."
+fi

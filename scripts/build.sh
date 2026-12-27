@@ -20,8 +20,12 @@ elif [[ "${1:-}" == "--release" || "${1:-}" == "--developer-id" ]]; then
         developer=true
         source scripts/developer-id.sh
         signer=$(developer_identity)
+        predecessor=$(scripts/release-signing.sh)
         signing_options=(--options runtime --timestamp)
     else
+        [[ "$release" =~ ^1\.([0-8]\.[0-9]+|9\.[01])(-rc\.[0-9]+)?$ ]] || {
+            echo "Use --developer-id and scripts/signing-transition.sh for new releases." >&2; exit 2;
+        }
         signer=$(scripts/release-signing.sh)
     fi
     shift 2
@@ -62,6 +66,9 @@ swiftc "${common[@]}" "${core_module[@]}" -swift-version 6 -warnings-as-errors -
     Packages/TailRoveCore/Tests/TailRoveCoreTests/CoreTests.swift -o "$work/core-tests"
 "$work/core-tests"
 if $test_only; then
+    swiftc -swift-version 6 -warnings-as-errors -typecheck -D PUBLIC_RELEASE -D SIGNING_TRANSITION \
+        -target arm64-apple-macosx14.0 -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}" -I "$work" \
+        Sources/ViewerUpdate.swift scripts/SigningTransition.swift
     media=()
     while IFS= read -r file; do
         media+=("$file")
@@ -84,6 +91,7 @@ plist="$app/Contents/Info.plist"
 plutil -insert ViewerBuildTime -integer "$build" "$plist"
 scripts/install-notices.sh "$app/Contents/Resources"
 if [[ -n "$release" ]]; then
+    if $developer; then plutil -insert ViewerPreviousSigner -string "$predecessor" "$plist"; fi
     plutil -replace CFBundleIdentifier -string "$identifier" "$plist"
     plutil -replace CFBundleShortVersionString -string "${release%-rc.*}" "$plist"
     plutil -replace CFBundleVersion -string "$build" "$plist"

@@ -6,6 +6,7 @@ umask 077
 bridge=false
 developer=false
 timestamp=--timestamp=none
+suffix=""
 if [[ "${1:-}" == --bridge ]]; then
     [[ $# == 3 && $2 == --release && $3 == 1.8.0 ]] || exit 2
     bridge=true
@@ -26,11 +27,14 @@ else
     identifier=com.mriverodorta.TailRemoteClient
     version=$2
     case "$mode" in
-        --release) signer=$(scripts/release-signing.sh); out=".build/releases/$version" ;;
+        --release)
+            [[ "$version" =~ ^1\.([0-8]\.[0-9]+|9\.[01])(-rc\.[0-9]+)?$ ]] || exit 2
+            signer=$(scripts/release-signing.sh); out=".build/releases/$version" ;;
         --developer-id)
             source scripts/developer-id.sh
             signer=$(developer_identity)
             developer=true
+            suffix=-notarized
             timestamp=--timestamp
             out=".build/developer-id/$version"
             ;;
@@ -42,7 +46,7 @@ app="$out/TailRove.app"
 [[ "${version%-rc.*}" == "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" ]]
 if [[ $# != 0 ]]; then
     [[ "$version" == "$(plutil -extract ViewerReleaseVersion raw "$app/Contents/Info.plist")" ]]
-    [[ ! -e "$out/$product-$version-arm64.dmg" ]] || exit 1
+    [[ ! -e "$out/$product-$version-arm64$suffix.dmg" ]] || exit 1
 fi
 codesign --verify --deep --strict -R="identifier \"$identifier\" and certificate leaf = H\"$signer\"" "$app"
 if $developer; then verify_developer_app "$app"; fi
@@ -69,7 +73,7 @@ notices="$work/volume/Third Party Notices.txt"
 scripts/install-notices.sh --check
 cmp "Licensing/Third Party Notices.txt" "$staged/Contents/Resources/Third Party Notices.txt"
 cp "$staged/Contents/Resources/Third Party Notices.txt" "$notices"
-name="$product-$version-arm64.dmg"
+name="$product-$version-arm64$suffix.dmg"
 hdiutil create -quiet -srcfolder "$work/volume" -format UDZO -fs HFS+ -volname "TailRove" "$work/$name"
 codesign --sign "$signer" "$timestamp" --identifier "$identifier.release" "$work/$name"
 codesign --verify --strict -R="identifier \"$identifier.release\" and certificate leaf = H\"$signer\"" "$work/$name"

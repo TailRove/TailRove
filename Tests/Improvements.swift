@@ -353,6 +353,10 @@ private func checkReleaseFeed() throws {
             }
         }
     }
+    guard ViewerUpdate.recovery(base.appendingPathComponent("TailRove.app"), build: 7) !=
+          ViewerUpdate.recovery(base.appendingPathComponent("TailRemote Client.app"), build: 7) else {
+        throw ViewerError("Two installations share a recovery folder")
+    }
     for invalid in ["", "14..0", "14.-1", "a.14", "14.0.0.1", "0.1", "14.0.", "14.1-beta"] {
         guard ViewerUpdate.minimumSystem(invalid) == nil else { throw ViewerError("Invalid macOS requirement accepted") }
     }
@@ -383,6 +387,14 @@ private func checkReleaseFeed() throws {
           (try? response(size: 70_000_000)) == nil, (try? response(size: 0)) == nil,
           (try? release.validate(Data("abd".utf8))) == nil else { throw ViewerError("Release feed checks failed") }
     try release.validate(Data("abc".utf8))
+    for tag in ["1.9.2", "1.10.0", "2.0.0"] {
+        let name = GitHubRelease.location(tag)
+        let old = name.replacingOccurrences(of: "-notarized.dmg", with: ".dmg")
+        guard name != old, try response("v" + tag, url: name)?.version == tag,
+              (try? response("v" + tag, url: old)) == nil else {
+            throw ViewerError("An Apple-signed viewer selected the transition package")
+        }
+    }
     for value in ["1", "1..0", "1.0.0-beta", "1.0.0/../", "-1.0.0", "1.2.03", "v1.0.0", "1.0.0.2"] {
         guard ReleaseVersion(value) == nil else { throw ViewerError("Invalid release version accepted") }
     }

@@ -1,8 +1,8 @@
 # TailRove
 
-[Download for Mac](https://github.com/mriverodorta/TailRove/releases/download/v1.9.2/TailRove-1.9.2-arm64-notarized.dmg) · [What’s new in 1.9.2](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [Installation guide](https://tailrove.com/#install)
+[Download for Mac](https://github.com/mriverodorta/TailRove/releases/download/v1.9.3/TailRove-1.9.3-arm64-notarized.dmg) · [What’s new in 1.9.3](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [Installation guide](https://tailrove.com/#install)
 
-**TailRove 1.9.2** brings Developer ID signing, Apple notarization and an automatic signing transition for existing TailRove users. It supports TailRemote Server 2.5.1 and keeps compatibility with older hosts. [Read the migration notes](#moving-from-tailremote-client).
+**TailRove 1.9.3** fixes HDR10 wrapping in both toolbars. Separate pills show the active media route and video range side by side. It supports TailRemote Server 2.5.1 and keeps compatibility with older hosts. [Read the migration notes](#moving-from-tailremote-client).
 
 Independent native SwiftUI viewer for Apple Silicon Macs running macOS 14 or later. The viewer supports Tailscale HTTPS and trusted LAN connections, WebRTC for hardware HEVC or H.264 video and input, and AVFoundation for rendering with a Metal fallback. The remote session runs without a browser or WebView. The viewer does not serve a desktop. First-party app code uses Swift with SwiftUI, AppKit and system frameworks. The embedded native WebRTC library includes Objective-C and C++. The release build checks that both Mach-O binaries contain only arm64 code.
 
@@ -12,14 +12,14 @@ Independent native SwiftUI viewer for Apple Silicon Macs running macOS 14 or lat
 
 Disconnect all viewers before updating. Version 1.8.0 introduced the TailRove name and the current update feed. The app shows **TailRove** even if Finder still calls the bundle `TailRemote Client.app`. Future updates use the TailRove repository.
 
-**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download **TailRove-1.9.2-arm64-notarized.dmg** or the latest stable TailRove image and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
+**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download **TailRove-1.9.3-arm64-notarized.dmg** or the latest stable TailRove image and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
 
-**Already on TailRove?** Choose **TailRove → Check for Updates…**, then **Install Now** or **Install on Restart**. Public versions 1.8.0 through 1.9.1 automatically use the transition package, even when skipping releases. The transition verifies and opens the Developer ID viewer in place. macOS may ask you to approve access again. If the launch check fails, reopen the viewer to retry.
+**Already on TailRove?** Choose **TailRove → Check for Updates…**, then **Install Now** or **Install on Restart**. Version 1.9.2 updates directly. Public versions 1.8.0 through 1.9.1 automatically use the transition package, even when skipping releases. The transition verifies and opens the Developer ID viewer in place. macOS may ask you to approve access again. If the launch check fails, reopen the viewer to retry.
 
 ### Download and verify
 
 1. Download the Apple silicon DMG ending in `-notarized.dmg` and matching SHA-256 file from the [latest stable release](https://github.com/mriverodorta/TailRove/releases/latest). Run the separate [TailRemote](https://github.com/LewisOrton/tailremote) host on the remote computer.
-2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.9.2-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
+2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.9.3-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
 3. Copy **TailRove** into Applications. If you already have a local development build, keep it and install the public copy in your personal `~/Applications` folder. Public builds use their own settings, pairing records and macOS permission identity. Eject the disk image.
 4. Open TailRove. The direct download uses Developer ID signing and carries an Apple notarization ticket. Keep Gatekeeper enabled. Stop if macOS reports damage or malware. The other image, without `-notarized`, serves only the old updater.
 
@@ -36,7 +36,7 @@ In **Discover**, open a computer’s **…** menu and choose **Save as Computer�
 
 In **Saved Computers**, a green dot means TailRemote responds over **LAN**, **Tail** (Tailscale), or **LAN + Tail**. A gray dot shows **Checking…** during the initial check and **Offline** if neither route responds. Availability indicates that the service responds. You might still need to pair or sign in. While the sidebar is visible, the viewer checks each saved computer about every 25 seconds, when the app becomes active, and when you refresh Discover. These checks never read a passcode or start a session.
 
-In **Saved Computers**, click once to view details or double-click to connect immediately. Both the floating toolbar and window title bar show **LAN** or **Tail** beside the computer name. The badge shows an ellipsis until WebRTC reports a recognized media path. Click the measurements to compare setup and media routes.
+In **Saved Computers**, click once to view details or double-click to connect immediately. Both the floating toolbar and window title bar show **LAN** or **Tail** beside the computer name. The route pill shows an ellipsis until WebRTC reports a recognized media path. The adjacent pill shows HDR10 or SDR for the received video. Narrow windows abbreviate HDR10 to HDR. Click the measurements to compare setup and media routes.
 
 In a window, the session controls, computer name, display type and resolution share the native title bar with the three Mac window buttons. The viewer fits the window to the video's aspect ratio when you connect or finish resizing. If screen or minimum window dimensions prevent an exact fit, the viewer preserves the whole desktop with margins.
 

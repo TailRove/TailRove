@@ -32,7 +32,7 @@ struct SessionToolbar: View {
     @Environment(\.controlSize) private var controlSize
     private var narrow: Bool { controlSize == .mini }
     private var compact: Bool { narrow || controlSize == .small }
-    private var spacing: CGFloat { narrow ? 1 : compact ? 6 : 8 }
+    private var spacing: CGFloat { narrow ? 1 : compact ? 4 : 6 }
     let shortcuts, toggle, disconnect: () -> Void
 
     private var resolution: String { "\(Int(dimensions.width)) × \(Int(dimensions.height))" }
@@ -52,7 +52,7 @@ struct SessionToolbar: View {
             HStack(spacing: spacing) {
                 status
                 separator
-                buttons.padding(.leading, -5)
+                buttons.padding(.leading, narrow ? 0 : -5)
             }
             .padding(.leading, 16)
             .padding(.trailing, 6)
@@ -82,18 +82,13 @@ struct SessionToolbar: View {
                     Text(verbatim: name).font(.system(size: 13, weight: .semibold))
                         .lineLimit(1).truncationMode(.middle).frame(maxWidth: compact ? 40 : 82, alignment: .leading)
                 }
-                VStack(spacing: 0) {
-                    Text(verbatim: media?.rawValue ?? "…")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                    if readout.color == .hdr10 {
-                        Text(verbatim: compact ? "HDR" : "HDR10").font(.system(size: 8, weight: .bold, design: .rounded))
-                    }
+                // Keep both slots stable when the media path or color changes.
+                HStack(spacing: narrow ? 2 : 4) {
+                    pill(media?.rawValue ?? "…", width: narrow ? 26 : compact ? 32 : 36,
+                         tint: media == .lan ? .green : media == nil ? .gray : .blue)
+                    pill(colorLabel, width: narrow ? 28 : compact ? 34 : 46,
+                         tint: readout.color == .hdr10 ? .purple : .gray)
                 }
-                .frame(width: compact ? 22 : 28)
-                .padding(.horizontal, narrow ? 3 : 6).padding(.vertical, 2)
-                .background((media == .lan ? Color.green : media == nil ? .gray : .blue).opacity(0.18),
-                            in: RoundedRectangle(cornerRadius: 8))
-                .fixedSize()
             }
             .help(routeHelp)
             .accessibilityElement(children: .ignore)
@@ -108,10 +103,10 @@ struct SessionToolbar: View {
                 separator
                 metric(readout.value.fpsLabel, help: "Video frames decoded per second on this Mac")
                 separator
-                metric(readout.value.latencyLabel + " RTT", width: narrow ? 56 : 72,
+                metric(readout.value.latencyLabel + " RTT", width: narrow ? 52 : compact ? 58 : 64,
                        help: "Network round-trip time to \(name) over the active WebRTC connection")
                 separator
-                metric(readout.toolbarBandwidth, width: narrow ? 57 : 76,
+                metric(readout.toolbarBandwidth, width: narrow ? 53 : compact ? 62 : 68,
                        help: readout.layout == .combined ? "Total bandwidth across all displays" : "This stream, download and upload combined")
             }
             .contentShape(Rectangle())
@@ -122,13 +117,29 @@ struct SessionToolbar: View {
         }
     }
 
+    private var colorLabel: String {
+        switch readout.color {
+        case .hdr10: compact ? "HDR" : "HDR10"
+        case .p3, .sdr: "SDR"
+        case nil: "…"
+        }
+    }
+
+    private func pill(_ label: String, width: CGFloat, tint: Color) -> some View {
+        Text(verbatim: label)
+            .font(.system(size: narrow ? 9 : 10, weight: .bold, design: .rounded))
+            .lineLimit(1).minimumScaleFactor(0.9)
+            .frame(width: width, height: narrow ? 16 : 18)
+            .background(tint.opacity(0.2), in: Capsule())
+    }
+
     // Fixed slots keep the controls in place when the values change.
     private func metric(_ label: String, width: CGFloat? = nil, help: String) -> some View {
         Text(verbatim: label)
-            .font(.system(size: narrow ? 10 : 12, weight: .medium).monospacedDigit())
+            .font(.system(size: narrow ? 10 : compact ? 11 : 12, weight: .medium).monospacedDigit())
             .foregroundStyle(.primary.opacity(0.85))
             .lineLimit(1).minimumScaleFactor(0.75)
-            .frame(width: width ?? (narrow ? 39 : 48))
+            .frame(width: width ?? (narrow ? 35 : compact ? 39 : 44))
             .help(help + " · Click for connection details")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(help)
@@ -146,7 +157,7 @@ struct SessionToolbar: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: narrow ? 1 : 3) {
             if playback.supportsGrab {
                 ToolbarIcon(symbol: "headphones",
                             label: playback.settings.grab ? "Release Audio to \(name)" : "Grab Audio from \(name)",

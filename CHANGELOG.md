@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.9.3](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.3) · Toolbar layout fix
+
+- Fix the split HDR10 label in the window title bar and floating full-screen toolbar. LAN or Tail now sits beside HDR10 or SDR in a separate pill.
+- Keep both pills on one row when the media route or video range changes. Narrow windows show HDR for HDR10.
+
 ## [1.9.2](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.2) · Apple notarization and automatic signing transition
 
 - Download the Developer ID signed, Apple-notarized Mac viewer. Choose the image ending in `-notarized.dmg` for a manual installation.

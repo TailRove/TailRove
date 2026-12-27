@@ -411,6 +411,33 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
             throw ViewerError("Incorrect connection label")
         }
         let readout = VideoReadout()
+        for (size, windowWidth, screenWidth) in [(ControlSize.mini, 560, 640), (.small, 760, 740), (.regular, 920, 890)] {
+            for floating in [false, true] {
+                let view = SessionToolbar(name: "Studio MacBook 16", dimensions: CGSize(width: 3456, height: 2234),
+                                          kind: .physical, fullScreen: floating, capture: .active, readout: readout,
+                                          playback: Playback(), shortcuts: {}, toggle: {}, disconnect: {})
+                readout.color = nil
+                readout.value.mediaRoute = nil
+                let baseline = NSHostingView(rootView: view.controlSize(size)).fittingSize
+                // Allow for Grab Audio and the native traffic lights in windowed mode.
+                let available = floating ? screenWidth - 33 : windowWidth - 90 - 29
+                guard baseline.width <= CGFloat(available),
+                      baseline.height <= (floating ? OverlaySurface.barHeight : 26) else {
+                    throw ViewerError("Connection pills overflowed the \(size) toolbar: \(baseline)")
+                }
+                for route in [SessionToolbar.Route.lan, .tailscale] {
+                    readout.value.mediaRoute = route.rawValue
+                    for color in [StreamColor.hdr10, .sdr, .p3] {
+                        readout.color = color
+                        let measured = NSHostingView(rootView: view.controlSize(size)).fittingSize
+                        guard measured == baseline else {
+                            throw ViewerError("Toolbar moved for \(route), \(color), \(size), floating=\(floating): \(baseline) to \(measured)")
+                        }
+                    }
+                }
+            }
+        }
+        print("Side-by-side network and video pills fit both toolbars across routes, color changes and window sizes")
         func toolbar(_ kind: DisplayKind, _ name: String, _ capture: CaptureMode.State) -> AnyView {
             AnyView(SessionToolbar(name: name, dimensions: CGSize(width: 3456, height: 2234),
                                    kind: kind, fullScreen: true, capture: capture,

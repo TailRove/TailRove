@@ -55,3 +55,13 @@ footer { border-top:1px solid var(--rule) }
 @media (prefers-reduced-motion:no-preference) {
   :root { scroll-behavior:smooth }
 }
+
+.count-preference {
+  margin-top:1.25rem; padding:1.2rem; background:var(--tint); border-radius:18px;
+}
+.count-preference p { margin:0; color:var(--ink); font-weight:600 }
+.count-preference button {
+  min-height:44px; padding:8px 18px; margin-top:.85rem; border-radius:24px;
+  color:var(--paper); background:var(--accent); font-weight:650;
+}
+.count-preference button:hover { background:var(--ink) }

@@ -20,7 +20,8 @@
   <meta property="og:image:alt" content="TailRove for Mac showing two remote displays">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/style.css?v=1.8.0">
-  <link rel="stylesheet" href="/guide.css">
+  <link rel="stylesheet" href="/guide.css?v=2">
+  <script src="/downloads.js" defer></script>
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -59,6 +60,7 @@
         <li><a href="#network">Discovery and network</a></li>
         <li><a href="#sharing">Clipboard and files</a></li>
         <li><a href="#delete">Storage and deletion</a></li>
+        <li><a href="#download-statistics">Download counts</a></li>
         <li><a href="#services">Website and diagnostics</a></li>
         <li><a href="#contact">Privacy requests</a></li>
       </ul>
@@ -66,7 +68,7 @@
     <div class="guide-text">
       <section id="session" aria-labelledby="session-title">
         <h2 id="session-title">What the devices exchange</h2>
-        <p>This policy covers the public Mac viewer, the iPhone and iPad development builds, and this website. Last updated <time datetime="2026-12-26">December 26, 2026</time>.</p>
+        <p>This policy covers the public Mac viewer, the iPhone and iPad development builds, and this website. Last updated <time datetime="2026-12-27">December 27, 2026</time>.</p>
         <p>The separate TailRemote Server sends the selected desktop and, when active, system audio to your viewer. Anyone who can see or hear the viewer may see notifications or hear private conversations playing on the Mac. The viewer uses WebRTC to display the stream and send controls such as keystrokes, pointer movements and gestures.</p>
         <p>TailRove does not record the session for the developer or include advertising or analytics SDKs. The remote Mac and its apps can retain what you type, open or save. Disconnect to end a session. Hiding the viewer can leave the session active.</p>
         <p>Optional companion features use an approved viewer connection over Tailscale. Depending on permissions, they can share display positions, move windows or mute the remote output. For window restoration, the Mac companion keeps window references and positions in memory. Quit the companion to clear that memory.</p>
@@ -93,6 +95,18 @@
         <p>If you save a LAN passcode, TailRove stores it in this device’s Keychain without Keychain sync. It is accessible while the device is unlocked. Use <strong>Forget LAN passcode</strong> on the saved computer to remove the credential. Choose <strong>Forget</strong> to remove the entry and its associated pairing. Do this before deleting the app.</p>
         <h3>Revoke access</h3>
         <p>Disconnect, then revoke Local Network or Accessibility permissions in your device’s privacy settings as applicable. Review companion permissions under <strong>Settings → Access</strong> on the remote Mac. If someone else obtained a pairing link, change the passcode on the host and review Tailscale access.</p>
+      </section>
+      <section id="download-statistics" aria-labelledby="exclude-downloads">
+        <h2 id="exclude-downloads">Download counts</h2>
+        <div class="count-preference">
+          <p id="download-status" role="status">The counter needs JavaScript. If it does not load, the site skips counting.</p>
+          <button type="button" id="download-preference" hidden>Exclude this browser</button>
+        </div>
+        <p>When you click <strong>Download for Mac</strong> on the homepage, the site can send the release version to counts.tailrove.com. We use the totals to see which releases people choose. A click does not confirm a completed download or installation.</p>
+        <p>The counter stores only the UTC day, version and total clicks. It uses no cookies or visitor identifiers. The browser omits the referring page and credentials. Cloudflare processes normal network information, including your IP address, to handle the request. The counter does not save that information.</p>
+        <p>TailRove and its updater never send these counts. The buttons still go straight to GitHub. Its own download metrics are separate.</p>
+        <p>We save the exclusion in this browser’s local storage. Set it separately in each browser profile and on each device. Clearing site data or closing a private session can remove it. To exclude another browser, open <a href="#exclude-downloads">this exclusion link</a> there.</p>
+        <p>We also skip clicks when we cannot check your settings, when the browser sends Global Privacy Control or Do Not Track, and in recognized automated tests.</p>
       </section>
       <section id="services" aria-labelledby="services-title">
         <h2 id="services-title">Website, updates and diagnostics</h2>

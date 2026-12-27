@@ -155,6 +155,7 @@ function watch(f, next, index) {
   <script type="application/ld+json">
   ${JSON.stringify(json,null,2).replaceAll('\n','\n  ').replaceAll('<','\\u003c')}
   </script>
+  <script src="/downloads.js" defer></script>
   <script src="/watch.js" defer></script>
 </head>
 <body>

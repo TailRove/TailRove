@@ -10,11 +10,11 @@ The viewer supports keyboard capture, text and link sharing, audio, multiple mon
 
 ## Install and update
 
-- [TailRove 1.9.3 for Mac](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.3): Side-by-side network and video range indicators, release notes, notarized disk image and SHA-256 file.
+- [TailRove 1.9.4 for Mac](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.4): Automatic Finder rename for older installations, release notes, notarized disk image and SHA-256 file.
 
 - [Installation skill](https://tailrove.com/SKILL.md): Instructions for an agent installing the viewer on a Mac.
 - [Manual setup](https://tailrove.com/#install): Verify the disk image, install the viewer and connect to a host.
-- [Upgrade to TailRove](https://tailrove.com/#migration): TailRemote Client is now TailRove. Version 1.7.2 or earlier needs a manual installation after the repository rename. Quit the old viewer first and keep your settings. Version 1.8.0 can update in place even under the old filename.
+- [Upgrade to TailRove](https://tailrove.com/#migration): TailRemote Client is now TailRove. Version 1.7.2 or earlier needs a manual installation after the repository rename. Quit the old viewer first and keep your settings. Version 1.8.0 and later can update in place. Starting with 1.9.4, the viewer adopts the TailRove.app filename if available.
 - [Latest stable release](https://github.com/mriverodorta/TailRove/releases/latest): Apple silicon disk image and matching SHA-256 file.
 - [Release history](https://raw.githubusercontent.com/mriverodorta/TailRove/main/CHANGELOG.md): Changes by version.
 

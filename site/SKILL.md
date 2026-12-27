@@ -11,7 +11,7 @@ Install the viewer only on the Mac the user selected. Do not change the remote M
 
 - Require macOS 14 or later (`sw_vers -productVersion`) and Apple silicon (`sysctl -n hw.optional.arm64` returns `1`). Stop on an unsupported Mac.
 - Check /Applications and ~/Applications for TailRove.app and TailRemote Client.app. Check the installed version and signing identity before choosing an update path. Leave active sessions alone. Never run the two copies together.
-- An existing public TailRove 1.8.0 or later may still have the old filename. If it is already current, report that and stop. Otherwise use **TailRove → Check for Updates…**.
+- An existing public TailRove 1.8.0 or later may still have the old filename. If it is already current, report that and stop. Otherwise use **TailRove → Check for Updates…**. After the first launch of 1.9.4 or later, check for TailRove.app in the same folder. Verify the updated version and identity. The viewer may retain the old filename if the new name is occupied or a safe rename is unavailable. Leave any other copy alone.
 - For TailRemote Client 1.7.2 or earlier, follow the [manual migration](https://tailrove.com/#migration). Quit the old viewer including its menu bar item when idle. Install the verified TailRove.app in the same Applications directory. Preserve the older copy, saved computers, pairing files and settings. Verify the new copy before the user retires the old one.
 - Keep development builds and user settings intact. If a development build occupies /Applications, use ~/Applications for the public build. Never overwrite a conflicting app.
 
@@ -22,7 +22,7 @@ Use [the latest GitHub release](https://github.com/mriverodorta/TailRove/release
 - `TailRove-X.Y.Z-arm64-notarized.dmg`
 - `TailRove-X.Y.Z-arm64-notarized.dmg.sha256`
 
-For v1.9.3, require `TailRove-1.9.3-arm64-notarized.dmg` to be exactly 10,223,594 bytes with SHA-256 `429751c741a995cb012fdf15632edfd05b05cd71d3e57f5cb2f0f4787d814ff0`.
+For v1.9.4, require `TailRove-1.9.4-arm64-notarized.dmg` to be exactly 10,225,890 bytes with SHA-256 `6b817f3ae8c886fa23dd9bbceeeedaded8b1df422f1526a2e8c2148257ca819f`.
 
 Ignore the disk image without the -notarized suffix. It serves the in-app updater on public TailRove 1.8.0 through 1.9.1. Verify the size and digest against release metadata.
 

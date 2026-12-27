@@ -10,7 +10,7 @@ The viewer supports keyboard capture, text and link sharing, audio, multiple mon
 
 ## Install and update
 
-- [TailRove 1.9.0 for Mac](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.0): Release notes, signed disk image and SHA-256 file.
+- [TailRove 1.9.1 for Mac](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.1): Release notes, signed disk image and SHA-256 file.
 
 - [Installation skill](https://tailrove.com/SKILL.md): Instructions for an agent installing the viewer on a Mac.
 - [Manual setup](https://tailrove.com/#install): Verify the disk image, install the viewer and connect to a host.

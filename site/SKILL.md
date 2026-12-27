@@ -22,7 +22,7 @@ Use [the latest GitHub release](https://github.com/mriverodorta/TailRove/release
 - `TailRove-X.Y.Z-arm64.dmg`
 - `TailRove-X.Y.Z-arm64.dmg.sha256`
 
-For v1.9.0, require `TailRove-1.9.0-arm64.dmg` to be exactly 10,213,767 bytes with SHA-256 `d8eb59e116e9264bf14d38a7e93e8a3a1b874ff9d75d7fea2407b779a1b65af4`.
+For v1.9.1, require `TailRove-1.9.1-arm64.dmg` to be exactly 10,220,503 bytes with SHA-256 `84882f5c1a0f8250d0ea75f27984787984f249de03cc0811308a344660d86f1d`.
 
 In v1.8.0, select only the two TailRove assets. Ignore the legacy TailRemoteClient transition image, which exists for older updaters. For the 1.8.0 TailRove DMG only, also require 10,181,173 bytes and SHA-256 `837746025d97deb5392f1ec280d6a341bee9519c00e59b0527e9bee6d04b1f97`. Check size and digest against release metadata for all versions.
 

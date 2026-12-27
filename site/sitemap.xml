@@ -7,7 +7,7 @@
   <url>
     <loc>https://tailrove.com/watch/product-tour/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/cover.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/cover-1024.webp</video:thumbnail_loc>
       <video:title>TailRove product tour</video:title>
       <video:description>Connect to another Mac, add a second desktop, send keyboard shortcuts and bring remote audio to your speakers.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/pitch.mp4</video:content_loc>
@@ -18,7 +18,7 @@
   <url>
     <loc>https://tailrove.com/watch/discover-a-mac/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/discover.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/discover-1024.webp</video:thumbnail_loc>
       <video:title>Discover and save a Mac</video:title>
       <video:description>Find Macs running TailRemote Server on your LAN or Tailscale network. Save a computer so you can connect again from the sidebar.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/discover.mp4</video:content_loc>
@@ -29,7 +29,7 @@
   <url>
     <loc>https://tailrove.com/watch/quick-connect/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/quick.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/quick-1024.webp</video:thumbnail_loc>
       <video:title>Connect to a Mac by address</video:title>
       <video:description>Use Quick Connect to open a remote Mac by name or Tailscale HTTPS address without saving it first.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/quick.mp4</video:content_loc>
@@ -40,7 +40,7 @@
   <url>
     <loc>https://tailrove.com/watch/lan-pairing/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/pair.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/pair-1024.webp</video:thumbnail_loc>
       <video:title>Pair a Mac on a trusted LAN</video:title>
       <video:description>Pair a saved Mac with its Direct Network passcode, then switch to Tailscale when you use a shared network.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/pair.mp4</video:content_loc>
@@ -51,7 +51,7 @@
   <url>
     <loc>https://tailrove.com/watch/lan-or-tailscale/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/routes.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/routes-1024.webp</video:thumbnail_loc>
       <video:title>Choose LAN or Tailscale</video:title>
       <video:description>Check which route carries your remote desktop and switch to Tailscale when you leave a trusted network.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/routes.mp4</video:content_loc>
@@ -62,7 +62,7 @@
   <url>
     <loc>https://tailrove.com/watch/reconnect/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/recovery.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/recovery-1024.webp</video:thumbnail_loc>
       <video:title>Recover a dropped connection</video:title>
       <video:description>Enable automatic reconnection for brief Wi-Fi interruptions and see how to retry if all three attempts fail.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/recovery.mp4</video:content_loc>
@@ -73,7 +73,7 @@
   <url>
     <loc>https://tailrove.com/watch/wake-on-lan/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/wake.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/wake-1024.webp</video:thumbnail_loc>
       <video:title>Wake a Mac over LAN</video:title>
       <video:description>Learn the network address of a compatible Mac while it’s awake. Then send a wake request on its local network.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/wake.mp4</video:content_loc>
@@ -84,7 +84,7 @@
   <url>
     <loc>https://tailrove.com/watch/saved-macs/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/library.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/library-1024.webp</video:thumbnail_loc>
       <video:title>Pin your favorite Macs</video:title>
       <video:description>Add a saved Mac to Favorites in the sidebar. Open a new viewer window to keep your other Macs within reach.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/library.mp4</video:content_loc>
@@ -95,7 +95,7 @@
   <url>
     <loc>https://tailrove.com/watch/per-mac-settings/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/preferences.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/preferences-1024.webp</video:thumbnail_loc>
       <video:title>Set preferences for each Mac</video:title>
       <video:description>Choose playback settings for one saved computer and return to the app defaults without changing your other Macs.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/preferences.mp4</video:content_loc>
@@ -106,7 +106,7 @@
   <url>
     <loc>https://tailrove.com/watch/keyboard-shortcuts/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/keyboard.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/keyboard-1024.webp</video:thumbnail_loc>
       <video:title>Send shortcuts to a remote Mac</video:title>
       <video:description>Capture Command-Tab and other keyboard shortcuts in a window or in full screen. Release capture when you need local control.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/keyboard.mp4</video:content_loc>
@@ -117,7 +117,7 @@
   <url>
     <loc>https://tailrove.com/watch/pause-keyboard-capture/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/release.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/release-1024.webp</video:thumbnail_loc>
       <video:title>Pause and resume keyboard capture</video:title>
       <video:description>Move the pointer outside the viewer to use shortcuts locally, then return to the remote desktop to resume keyboard capture.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/release.mp4</video:content_loc>
@@ -128,7 +128,7 @@
   <url>
     <loc>https://tailrove.com/watch/shared-clipboard/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/clipboard.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/clipboard-1024.webp</video:thumbnail_loc>
       <video:title>Copy and paste between Macs</video:title>
       <video:description>Choose which way text and links can travel, then use Command-C and Command-V between your Mac and the remote desktop.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/clipboard.mp4</video:content_loc>
@@ -139,7 +139,7 @@
   <url>
     <loc>https://tailrove.com/watch/full-screen/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/fit.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/fit-1024.webp</video:thumbnail_loc>
       <video:title>Match your Mac’s screen size</video:title>
       <video:description>Use borderless full screen and automatic display matching to fit the remote desktop to the monitor in front of you.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/fit.mp4</video:content_loc>
@@ -150,7 +150,7 @@
   <url>
     <loc>https://tailrove.com/watch/switch-displays/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/screens.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/screens-1024.webp</video:thumbnail_loc>
       <video:title>Switch between remote displays</video:title>
       <video:description>Select a numbered monitor in Single view and use Control-Command with a number to switch screens from the keyboard.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/screens.mp4</video:content_loc>
@@ -161,7 +161,7 @@
   <url>
     <loc>https://tailrove.com/watch/multiple-monitors/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/layouts.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/layouts-1024.webp</video:thumbnail_loc>
       <video:title>View two remote displays at once</video:title>
       <video:description>Compare Combined and Separate Windows. Keep both desktops in one window or give each desktop its own full-screen monitor.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/layouts.mp4</video:content_loc>
@@ -172,7 +172,7 @@
   <url>
     <loc>https://tailrove.com/watch/virtual-display/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/virtual.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/virtual-1024.webp</video:thumbnail_loc>
       <video:title>Add a virtual display</video:title>
       <video:description>Give a Mac with one built-in screen a second desktop. See how to view both screens together or on separate monitors.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/loop.mp4</video:content_loc>
@@ -183,7 +183,7 @@
   <url>
     <loc>https://tailrove.com/watch/ipad-sidecar/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/sidecar.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/sidecar-1024.webp</video:thumbnail_loc>
       <video:title>Use an iPad as a second display</video:title>
       <video:description>Extend the remote Mac’s desktop onto an iPad with Sidecar. Use the numbered toolbar controls to switch between both displays.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/sidecar.mp4</video:content_loc>
@@ -194,7 +194,7 @@
   <url>
     <loc>https://tailrove.com/watch/window-management/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/windows.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/windows-1024.webp</video:thumbnail_loc>
       <video:title>Resize windows in full screen</video:title>
       <video:description>Set up window management on the remote Mac so maximized windows fit a virtual display and return to their original size.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/windows.mp4</video:content_loc>
@@ -205,7 +205,7 @@
   <url>
     <loc>https://tailrove.com/watch/keep-virtual-display/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/workspace.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/workspace-1024.webp</video:thumbnail_loc>
       <video:title>Keep a virtual desktop open</video:title>
       <video:description>Return to a single screen without closing your second desktop. Bring it back with its windows in place during the same session.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/workspace.mp4</video:content_loc>
@@ -216,7 +216,7 @@
   <url>
     <loc>https://tailrove.com/watch/restore-workspace/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/restore.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/restore-1024.webp</video:thumbnail_loc>
       <video:title>Restore your remote workspace</video:title>
       <video:description>Remember a display layout and restore open windows to a virtual desktop when you reconnect to your Mac.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/restore.mp4</video:content_loc>
@@ -227,7 +227,7 @@
   <url>
     <loc>https://tailrove.com/watch/playback-modes/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/playback.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/playback-1024.webp</video:thumbnail_loc>
       <video:title>Choose a playback mode</video:title>
       <video:description>Compare Interactive, Balanced and Smooth playback for typing, working over Wi-Fi and watching video on another Mac.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/playback.mp4</video:content_loc>
@@ -238,7 +238,7 @@
   <url>
     <loc>https://tailrove.com/watch/motion-and-detail/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/motion.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/motion-1024.webp</video:thumbnail_loc>
       <video:title>Balance motion and detail</video:title>
       <video:description>Adjust multi-display streaming for smoother motion or sharper text without changing the size of the remote desktops.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/motion.mp4</video:content_loc>
@@ -249,7 +249,7 @@
   <url>
     <loc>https://tailrove.com/watch/connection-details/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/diagnostics.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/diagnostics-1024.webp</video:thumbnail_loc>
       <video:title>Read connection details</video:title>
       <video:description>Compare round-trip time and decoded frame rate in the toolbar graphs. Check jitter and packet loss when a video pauses.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/diagnostics.mp4</video:content_loc>
@@ -260,7 +260,7 @@
   <url>
     <loc>https://tailrove.com/watch/remote-audio/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/audio.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/audio-1024.webp</video:thumbnail_loc>
       <video:title>Listen to a remote Mac</video:title>
       <video:description>Start and stop remote audio with the speaker button. Use your Mac’s volume keys to control what you hear locally.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/audio.mp4</video:content_loc>
@@ -271,7 +271,7 @@
   <url>
     <loc>https://tailrove.com/watch/grab-audio/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/grab.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/grab-1024.webp</video:thumbnail_loc>
       <video:title>Play audio only on this Mac</video:title>
       <video:description>Allow Grab Audio on the remote Mac, silence its speakers during playback and restore the original volume when you finish.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/grab.mp4</video:content_loc>
@@ -282,7 +282,7 @@
   <url>
     <loc>https://tailrove.com/watch/app-updates/</loc>
     <video:video>
-      <video:thumbnail_loc>https://tailrove.com/video/updates.webp</video:thumbnail_loc>
+      <video:thumbnail_loc>https://media.tailrove.com/web/images-8f38c94664f308a0/updates-1024.webp</video:thumbnail_loc>
       <video:title>Update TailRove</video:title>
       <video:description>Check for updates in TailRove. If you still use TailRemote Client 1.7.2 or earlier, follow the manual upgrade steps.</video:description>
       <video:content_loc>https://media.tailrove.com/web/videos/updates.mp4</video:content_loc>

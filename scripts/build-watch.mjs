@@ -1,6 +1,7 @@
 // Run node scripts/build-watch.mjs after changing the videos or shared navigation.
 // Commit the static output with the source. Pages needs no build dependencies.
 import {readFileSync, writeFileSync, mkdirSync, readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 
@@ -17,7 +18,15 @@ const repository = 'https://github.com/mriverodorta/TailRove';
 const media = 'https://media.tailrove.com/web/videos';
 // Original publication of this series. Keep the first publication date across the domain move.
 const published = '2026-12-25T19:11:56Z';
-const page = read('index.html');
+// Reuse unchanged styles and scripts across pages and app releases.
+const version = file => file + '?v=' + createHash('sha256').update(readFileSync(file)).digest('hex').slice(0,12);
+const versionAssets = html => html.replace(/(href|src)="(\/?)(style\.css|guide\.css|app\.js)(?:\?v=[^"]+)?"/g,
+  (_,attr,base,file) => attr + '="' + base + version(file) + '"');
+const page = versionAssets(read('index.html'));
+const images = page.match(/data-poster="(https:\/\/media\.tailrove\.com\/web\/images-[a-f0-9]{16}\/)cover-1024\.webp"/)[1];
+for (const [base] of page.matchAll(/https:\/\/media\.tailrove\.com\/web\/images-[a-f0-9]+\//g)) {
+  assert.equal(base, images, 'Use a single published artwork revision');
+}
 for (const file of ['index.html', 'llms.txt', 'SKILL.md']) {
   const contents = read(file);
   assert(contents.includes(repository + '/'), 'Check the release repository in ' + file);
@@ -57,9 +66,11 @@ const catalog = [
   ['updates','app-updates','Update TailRove','Check for updates in TailRove. If you still use TailRemote Client 1.7.2 or earlier, follow the manual upgrade steps.']
 ].map(([id,slug,title,description]) => {
   const path = '/watch/' + slug + '/';
-  const poster = '/video/' + (id === 'pitch' ? 'cover' : id) + '.webp';
+  const artwork = id === 'pitch' ? 'cover' : id;
+  const poster = images + artwork + '-1024.webp';
+  const preview = images + artwork + '-416.webp';
   const source = media + '/' + (id === 'virtual' ? 'loop' : id);
-  return {id,slug,title,description,path,poster,source,...timing[id]};
+  return {id,slug,title,description,path,poster,preview,artwork,source,...timing[id]};
 });
 assert.deepEqual(catalog.map(f => f.id).sort(), Object.keys(timing).sort());
 assert.deepEqual(catalog.slice(1).map(f => f.id).sort(), [...guides.keys()].sort());
@@ -73,7 +84,7 @@ function video(f) {
   return {
     '@type':'VideoObject', '@id':home + f.path + '#video', url:home + f.path,
     name:f.title, description:f.description, about:{'@id':home + '/#app'},
-    thumbnailUrl:home + f.poster, contentUrl:f.source + '.mp4',
+    thumbnailUrl:f.poster, contentUrl:f.source + '.mp4',
     uploadDate:published, duration:iso(f.duration), inLanguage:'en'
   };
 }
@@ -135,28 +146,31 @@ function watch(f, next, index) {
   <link rel="sitemap" type="application/xml" href="/sitemap.xml">
   <link rel="alternate" type="text/plain" title="AI guide to TailRove" href="/llms.txt">
   <link rel="icon" href="/assets/icon.png">
+  <link rel="preconnect" href="https://media.tailrove.com">
   <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/ranges.svg?v=6" as="image" media="(max-width:760px)" fetchpriority="high">
+  <link rel="preload" href="/assets/foothills.svg" as="image" media="(max-width:760px)" fetchpriority="high">
   <link rel="preload" href="${f.poster}" as="image" fetchpriority="high">
   <meta property="og:type" content="video.other">
   <meta property="og:site_name" content="TailRove">
   <meta property="og:url" content="${url}">
   <meta property="og:title" content="${escape(title)}">
   <meta property="og:description" content="${escape(f.description)}">
-  <meta property="og:image" content="${home + f.poster}">
-  <meta property="og:image:width" content="1280">
-  <meta property="og:image:height" content="720">
+  <meta property="og:image" content="${f.poster}">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="576">
   <meta property="og:image:alt" content="${escape(f.title)}">
   <meta property="og:video" content="${f.source}.mp4">
   <meta property="og:video:type" content="video/mp4">
   <meta property="video:duration" content="${f.duration}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/style.css?v=1.8.0">
-  <link rel="stylesheet" href="/watch.css">
+  <link rel="stylesheet" href="/${version('style.css')}">
+  <link rel="stylesheet" href="/${version('watch.css')}">
   <script type="application/ld+json">
   ${JSON.stringify(json,null,2).replaceAll('\n','\n  ').replaceAll('<','\\u003c')}
   </script>
   <script src="/downloads.js" defer></script>
-  <script src="/watch.js" defer></script>
+  <script src="/${version('watch.js')}" defer></script>
 </head>
 <body>
 <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -192,7 +206,7 @@ ${header}
     <aside aria-label="Next video">
       <a class="next" href="${next.path}">
         <span>Up next · ${clock(next.duration)}</span>
-        <img src="${next.poster}" width="1280" height="720" loading="lazy" alt="">
+        <img src="${next.preview}" width="416" height="234" loading="lazy" fetchpriority="low" alt="">
         <strong>${escape(next.title)} ${icon('next-icon')}</strong>
       </a>
     </aside>
@@ -208,7 +222,7 @@ function entry(f) {
   return `  <url>
     <loc>${home + f.path}</loc>
     <video:video>
-      <video:thumbnail_loc>${home + f.poster}</video:thumbnail_loc>
+      <video:thumbnail_loc>${f.poster}</video:thumbnail_loc>
       <video:title>${escape(f.title)}</video:title>
       <video:description>${escape(f.description)}</video:description>
       <video:content_loc>${f.source}.mp4</video:content_loc>
@@ -221,7 +235,7 @@ function entry(f) {
 for (const [i,f] of catalog.entries()) {
   const dir = f.path.slice(1);
   assert.equal(new URL(f.source).pathname, '/web/videos/' + (f.id === 'virtual' ? 'loop' : f.id));
-  assert(readFileSync('.' + f.poster).length, f.id);
+  assert(readFileSync('video/' + f.artwork + '.webp').length, f.id);
   if (!check) mkdirSync(dir, {recursive:true});
   output(dir + 'index.html', watch(f, catalog[(i + 1) % catalog.length], i));
   output(dir + 'captions.vtt', captions(f));
@@ -229,7 +243,10 @@ for (const [i,f] of catalog.entries()) {
 assert.deepEqual(readdirSync('watch').filter(name => !name.startsWith('.')).sort(), catalog.map(f => f.slug).sort());
 const pages = ['/', '/privacy/', '/support/', '/terms/'];
 for (const path of pages) {
-  assert(read('.' + path + 'index.html').trim(), 'Missing sitemap page ' + path);
+  const file = '.' + path + 'index.html';
+  const html = read(file);
+  assert(html.trim(), 'Missing sitemap page ' + path);
+  if (path !== '/') output(file, versionAssets(html));
 }
 output('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">

@@ -81,7 +81,23 @@ const movie = select('.movie');
 const video = movie.querySelector('video');
 const pitch = window.pitchTimeline || {duration:216, chapters:[[0,'find','connections','Find your Mac']], cues:[]};
 const playback = select('#playback');
-// Resolve both formats beside the tour's direct MP4 link. Posters and captions stay on Pages.
+// The tour and its poster provide the two media base URLs. Captions stay on Pages.
+const tourPoster = new URL(video.dataset.poster, document.baseURI);
+function imageURL(name, width) {
+  // Older cached HTML points to the original unsized posters on Pages.
+  const file = tourPoster.pathname.endsWith('/cover.webp') ? name : name + '-' + width;
+  return new URL(file + '.webp', tourPoster).href;
+}
+
+// A failed responsive candidate should not hide the original artwork on Pages.
+for (const scene of document.querySelectorAll('.display-pair img')) {
+  const useOriginal = () => {
+    scene.removeAttribute('srcset');
+    scene.removeAttribute('sizes');
+  };
+  scene.addEventListener('error', useOriginal, {once:true});
+  if (scene.complete && !scene.naturalWidth) useOriginal();
+}
 const videoBase = new URL('.', playback.href);
 const tutorials = window.tutorials || {};
 const groups = [
@@ -526,11 +542,22 @@ window.addEventListener('storage', event => {
   }
 });
 
+// Load the selected lesson's large poster only as the viewer approaches it.
+// Until then, the cover reuses the first list thumbnail.
+let postersReady = false;
+const posterObserver = new IntersectionObserver(([entry], observer) => {
+  if (!entry.isIntersecting) return;
+  observer.disconnect();
+  postersReady = true;
+  changePoster(currentLesson);
+}, {rootMargin:'240px 0px'});
+
 // Crossfade only when the replacement poster has decoded, including during rapid browsing.
 function changePoster(name) {
   const image = cover.querySelector('img');
-  const url = 'video/' + name + '.webp';
-  if (!image.src || !image.complete || reduceMotion.matches || !image.animate) {
+  const url = imageURL(name, 1024);
+  if (image.src === url) return;
+  if (!image.src || image.src.endsWith('-128.webp') || !image.complete || reduceMotion.matches || !image.animate) {
     image.src = url;
     return;
   }
@@ -561,7 +588,7 @@ function selectLesson(name) {
   demo.setAttribute('aria-label', title);
   for (const [key, article] of guides) article.hidden = key !== name;
   cover.setAttribute('aria-label', 'Play ' + title + ' · ' + clock(tutorials[name].duration));
-  changePoster(name);
+  if (postersReady) changePoster(name);
   cover.querySelector('time').textContent = clock(tutorials[name].duration);
   for (const [slug, row] of rows) row.setAttribute('aria-current', String(name === slug));
   const row = rows.get(name);
@@ -582,7 +609,7 @@ function choose(name) {
 select('#lesson-retry').addEventListener('click', () => cover.click());
 cover.addEventListener('click', () => {
   select('#lesson-retry').hidden = true;
-  demo.poster = 'video/' + currentLesson + '.webp';
+  demo.poster = imageURL(currentLesson, 1024);
   select('#lesson-error').textContent = '';
   cover.hidden = true;
   stage.append(demoBox);
@@ -706,7 +733,7 @@ function buildIndex() {
       row.innerHTML = '<img width="64" height="36" loading="lazy" alt=""><span class="lesson-name"></span>' +
         '<svg class="completed" role="img" aria-label="Watched" viewBox="0 0 24 24" hidden><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><time></time>';
       const thumbnail = row.querySelector('img');
-      thumbnail.dataset.src = 'video/' + name + '.webp';
+      thumbnail.dataset.src = imageURL(name, 128);
       thumbnails.observe(thumbnail);
       row.querySelector('time').textContent = clock(tutorials[name].duration);
       searchIndex.set(name, {
@@ -725,6 +752,7 @@ function buildIndex() {
   for (const node of [stage, select('.lesson-index'), select('.lesson-steps'), select('.lesson-jump')]) node.hidden = false;
   searchLessons();
   selectLesson(rows.keys().next().value);
+  posterObserver.observe(stage);
 }
 // The full written guide remains readable if the video manifest is missing.
 if (groups.every(([,names]) => names.every(name => guides.has(name) && tutorials[name]))) buildIndex();

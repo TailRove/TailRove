@@ -11,8 +11,18 @@ struct TailRoveMark: View {
                 Color(.sRGB, red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 255) / 255,
                       blue: Double(hex & 255) / 255)
             }
+            #if PUBLIC_RELEASE
+            let background = [color(0x43284F), color(0x180F28)]
+            let ribbon = [color(0xB62763), color(0xFF6786)]
+            let face = (top: color(0xFFF1BB), middle: color(0xFFAF61), end: color(0xFF6758))
+            #else
+            // Cool colors distinguish local builds in the Dock and app switcher.
+            let background = [color(0x114C69), color(0x061932)]
+            let ribbon = [color(0x2851BB), color(0x539EFF)]
+            let face = (top: color(0xC4FFF1), middle: color(0x38EFDA), end: color(0x20C6FF))
+            #endif
             let tile = Path(roundedRect: CGRect(x: 0, y: 0, width: 256, height: 256), cornerRadius: 62)
-            context.fill(tile, with: .linearGradient(Gradient(colors: [color(0x43284F), color(0x180F28)]),
+            context.fill(tile, with: .linearGradient(Gradient(colors: background),
                 startPoint: .zero, endPoint: CGPoint(x: 102, y: 256)))
             var fold = Path()
             fold.move(to: CGPoint(x: 98, y: 134))
@@ -21,7 +31,7 @@ struct TailRoveMark: View {
             fold.addLine(to: CGPoint(x: 169, y: 206))
             fold.addQuadCurve(to: CGPoint(x: 146, y: 194), control: CGPoint(x: 154, y: 206))
             fold.closeSubpath()
-            context.fill(fold, with: .linearGradient(Gradient(colors: [color(0xB62763), color(0xFF6786)]),
+            context.fill(fold, with: .linearGradient(Gradient(colors: ribbon),
                 startPoint: CGPoint(x: 98, y: 117), endPoint: CGPoint(x: 193, y: 170)))
             var wing = Path()
             wing.move(to: CGPoint(x: 42, y: 206))
@@ -40,8 +50,8 @@ struct TailRoveMark: View {
             wing.addQuadCurve(to: CGPoint(x: 62, y: 206), control: CGPoint(x: 81, y: 206))
             wing.closeSubpath()
             context.fill(wing, with: .linearGradient(Gradient(stops: [
-                .init(color: color(0xFFF1BB), location: 0), .init(color: color(0xFFAF61), location: 0.58),
-                .init(color: color(0xFF6758), location: 1)
+                .init(color: face.top, location: 0), .init(color: face.middle, location: 0.58),
+                .init(color: face.end, location: 1)
             ]), startPoint: CGPoint(x: 42, y: 47), endPoint: CGPoint(x: 194, y: 174)))
         }
         .aspectRatio(1, contentMode: .fit)

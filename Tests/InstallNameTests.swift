@@ -10,8 +10,17 @@ import TailRoveCore
               folder.deletingLastPathComponent().resolvingSymlinksInPath().path == URL(fileURLWithPath: "/private/tmp").resolvingSymlinksInPath().path else {
             throw ViewerError("Expected a disposable viewer.")
         }
+        #if PUBLIC_RELEASE
+        let expected = "TailRove.app"
+        #else
+        let expected = "TailRove Dev.app"
+        #endif
         let old = folder.appendingPathComponent("TailRemote Client.app", isDirectory: true)
-        let new = folder.appendingPathComponent("TailRove.app", isDirectory: true)
+        let new = folder.appendingPathComponent(expected, isDirectory: true)
+        guard ViewerUpdate.installation(running: folder, directories: [folder]) == new,
+              ViewerUpdate.installation(running: new, directories: [folder]) == new else {
+            throw ViewerError("Unexpected installation name.")
+        }
         let files = FileManager.default
         let rule = try ViewerUpdate.runningRule()
         let build = ViewerUpdate.build
@@ -27,7 +36,18 @@ import TailRoveCore
                 throw ViewerError("Failed to resume from the renamed app.")
             }
             try ViewerUpdate.renameLegacy(app, build: build, using: rule) { _ in fatalError("Repeated rename") }
-            print("Legacy filename, collision handling, rollback and same-process restart passed")
+            #if !PUBLIC_RELEASE
+            let scratch = folder.appendingPathComponent("migration", isDirectory: true)
+            try files.createDirectory(at: scratch, withIntermediateDirectories: false)
+            let original = scratch.appendingPathComponent("TailRove.app", isDirectory: true)
+            try files.copyItem(at: new, to: original)
+            try ViewerUpdate.renameLegacy(original, build: build, using: rule, restart: nil)
+            guard !files.fileExists(atPath: original.path),
+                  try ViewerUpdate.verify(scratch.appendingPathComponent(expected), using: rule) == build else {
+                throw ViewerError("Failed to adopt the previous development name.")
+            }
+            #endif
+            print(expected + " legacy filename, collision handling, rollback and same-process restart passed")
             return
         }
         guard app == old else { throw ViewerError("Unexpected fixture path.") }
@@ -61,6 +81,6 @@ import TailRoveCore
             throw ViewerError("Failed to restore the original app.")
         }
         try ViewerUpdate.renameLegacy(old, build: build, using: rule, restart: ViewerUpdate.restartAtNewPath)
-        throw ViewerError("Did not resume from TailRove.app.")
+        throw ViewerError("Did not resume from the renamed viewer.")
     }
 }

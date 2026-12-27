@@ -46,7 +46,7 @@ import ServiceManagement
         // Freeze legacy grants before a future change to local window
         // management can accidentally enable new viewer privileges.
         if !viewer.peer.isEmpty && UserDefaults.standard.string(forKey: "approvedViewer") == nil { viewer.save() }
-        if viewer.listening, let peer = try? Endpoint(viewer.peer) { speakers.start(peer) }
+        if viewer.listening, let peer = try? Endpoint(viewer.peer) { speakers.start(peer, access: viewer) }
         if enabled { start() }
     }
 
@@ -56,7 +56,7 @@ import ServiceManagement
         if viewer.peer != next.peer || !next.windows { forgetWorkspace() }
         viewer = next
         next.save()
-        if next.listening, let endpoint = try? Endpoint(next.peer) { speakers.start(endpoint) }
+        if next.listening, let endpoint = try? Endpoint(next.peer) { speakers.start(endpoint, access: next) }
     }
 
     func permitsWindows(_ peer: String) -> Bool {

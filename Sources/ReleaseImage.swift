@@ -77,9 +77,9 @@ final class ReleaseImage: Sendable {
         try authenticate(image, against: installed)
         try disk(["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", volume.path, image.path])
         do {
-            let canonical = volume.appendingPathComponent("TailRove.app")
-            let legacy = volume.appendingPathComponent("TailRemote Client.app")
-            let bundles = [canonical, legacy].filter { FileManager.default.fileExists(atPath: $0.path) }
+            let bundles = ([ViewerUpdate.appName] + ViewerUpdate.previousNames)
+                .map { volume.appendingPathComponent($0) }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
             guard bundles.count == 1, try bundles[0].resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
             else { throw ViewerError("The disk image must contain exactly one signed viewer.") }
             try FileManager.default.copyItem(at: bundles[0], to: staged.candidate)

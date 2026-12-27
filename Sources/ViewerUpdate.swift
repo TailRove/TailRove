@@ -8,19 +8,25 @@ import CoreServices
 enum ViewerUpdate {
     #if PUBLIC_RELEASE
     static let identifier = "com.mriverodorta.TailRemoteClient"
+    static let displayName = "TailRove"
+    static let previousNames = ["TailRemote Client.app"]
     #else
     static let identifier = "local.tailremoteclient.viewer"
+    static let displayName = "TailRove Dev"
+    static let previousNames = ["TailRove.app", "TailRemote Client.app"]
     #endif
+    static let appName = displayName + ".app"
+
     // Always update the running path. Only the updated viewer can rename it
     // on normal startup, after the installer's launch check has finished.
     static func installation(running: URL, directories: [URL]) -> URL {
         for directory in directories {
-            for name in ["TailRove.app", "TailRemote Client.app"] {
+            for name in [appName] + previousNames {
                 let candidate = directory.appendingPathComponent(name, isDirectory: true)
                 if running.standardizedFileURL == candidate.standardizedFileURL { return candidate }
             }
         }
-        return directories[0].appendingPathComponent("TailRove.app", isDirectory: true)
+        return directories[0].appendingPathComponent(appName, isDirectory: true)
     }
 
     static let installed: URL = {

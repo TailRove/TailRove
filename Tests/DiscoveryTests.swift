@@ -108,6 +108,7 @@ func checkDiscovery() async throws {
     }
     print("LAN-only and dual-route destinations, discovery matching, aliases and duplicate checks passed")
     try await checkAvailability(updated, localOnly, lan, networks, config, neighbor)
+    try checkSidebarStatus(original: original, learned: updated, local: localOnly, replacement: replaced)
     func peer(_ endpoint: Endpoint, available: Bool) -> TailPeer {
         TailPeer(url: endpoint.url.absoluteString, name: "Studio", os: "macOS", available: available)
     }
@@ -153,6 +154,7 @@ func checkDiscovery() async throws {
     guard verified.count == 1, verified.first?.direct == lan, verified.first?.confirmedIdentity == true,
           lanOnly.count == 1, lanOnly.first?.tail == nil, lanOnly.first?.profile == nil,
           conflict.count == 2 else { throw ViewerError("Unsafe identity merge or unavailable LAN fallback") }
+    try checkDiscoveryRefresh(verified[0], lanOnly[0], local(other), peers)
     var known = updated
     known.deviceId = key
     var replacement = try JSONDecoder().decode(Host.self, from: config)
@@ -235,4 +237,95 @@ private func checkAvailability(_ dual: Computer, _ local: Computer, _ lan: LANAd
     wrong.url = "https://other.example.ts.net:7443"
     try await check(dual, wrong, true, .offline)
     print("Sidebar LAN, Tail, dual, offline, moved network, disabled listener and mismatched host checks passed")
+}
+
+private func checkDiscoveryRefresh(_ dual: FoundComputer, _ lan: FoundComputer, _ other: FoundComputer,
+                                   _ peers: NetworkPeers) throws {
+    let start = ContinuousClock.now
+    let expiry = start + DiscoveryChecks.lifetime
+    var deadlines = [String: ContinuousClock.Instant]()
+    var directory = peers
+    directory.details[dual.id]?.latencyMs = 42
+    var visible = DiscoverySnapshot([dual, other], peers: directory)
+    let original = visible
+    func scan(_ rows: [FoundComputer], _ at: ContinuousClock.Instant,
+              _ directory: NetworkPeers = NetworkPeers()) -> ContinuousClock.Instant? {
+        var next = DiscoverySnapshot(rows, peers: directory)
+        let retry = next.reconcile(previous: visible, deadlines: &deadlines, now: at)
+        visible = next
+        return retry
+    }
+    guard original.summaries[dual.id] == "Discovery 42 ms",
+          scan([], start) == expiry, visible == original,
+          scan([other], start + .seconds(1)) == expiry, visible == original,
+          scan([dual, other], start + .seconds(2), directory) == nil,
+          deadlines.isEmpty, visible == original else {
+        throw ViewerError("Discovery blinked or lost metadata while a host returned")
+    }
+    let tailOnly = FoundComputer(name: "Renamed", system: dual.system, tail: dual.tail,
+                                 direct: nil, nearby: false)
+    guard scan([tailOnly], expiry) == expiry + DiscoveryChecks.lifetime,
+          visible.computers == [tailOnly, other], visible.computers.first?.id == dual.id,
+          scan([tailOnly], expiry + DiscoveryChecks.lifetime) == nil,
+          visible.computers == [tailOnly], deadlines.isEmpty,
+          scan([dual, other], expiry + .seconds(7)) == nil, visible.computers == [dual, other],
+          scan([lan, other], expiry + .seconds(8)) == nil, visible.computers == [lan, other],
+          scan([dual, other], expiry + .seconds(9)) == nil, visible.computers == [dual, other] else {
+        throw ViewerError("Discovery did not apply route changes, arrivals, expiry or LAN fallback correctly")
+    }
+    let last = expiry + .seconds(10)
+    guard scan([], last) == last + DiscoveryChecks.lifetime,
+          scan([], last + .seconds(5)) == last + DiscoveryChecks.lifetime,
+          scan([], last + DiscoveryChecks.lifetime) == nil,
+          visible.computers.isEmpty, visible.summaries.isEmpty, deadlines.isEmpty else {
+        throw ViewerError("Repeated discovery updates kept departed hosts indefinitely")
+    }
+    print("Stable discovery rows, transient misses, metadata, route replacements and confirmed departures passed")
+}
+
+private func checkSidebarStatus(original: Computer, learned: Computer, local: Computer,
+                                replacement: Computer) throws {
+    var renamed = learned
+    renamed.name = "Renamed"
+    var identified = learned
+    identified.deviceId = "first"
+    var different = identified
+    different.deviceId = "second"
+    var moved = local
+    moved.lanAddress = "http://10.0.0.3:7444"
+    guard SidebarStatus.sameTarget(original, learned), SidebarStatus.sameTarget(learned, renamed),
+          SidebarStatus.sameTarget(learned, identified), !SidebarStatus.sameTarget(identified, different),
+          !SidebarStatus.sameTarget(learned, replacement), !SidebarStatus.sameTarget(local, moved) else {
+        throw ViewerError("Sidebar failed to distinguish a rename from a changed destination")
+    }
+
+    let start = ContinuousClock.now
+    let retry = start + DiscoveryChecks.lifetime
+    for route in [ComputerAvailability.both, .lan, .tail] {
+        for loss in [ComputerAvailability.offline, .lan, .tail] where loss != route {
+            var state = SidebarStatus()
+            guard state.value == .checking, state.observe(route, at: start) == nil,
+                  state.value == route, state.observe(loss, at: start) == retry,
+                  state.observe(loss, at: start + .seconds(2)) == retry, state.value == route,
+                  state.observe(route, at: retry) == nil, state.value == route else {
+                throw ViewerError("A missed or cached sidebar probe caused a status blink")
+            }
+            let confirmation = retry + DiscoveryChecks.lifetime
+            guard state.observe(loss, at: retry) == confirmation, state.value == route,
+                  state.observe(loss, at: confirmation) == nil, state.value == loss,
+                  state.observe(.both, at: confirmation) == nil, state.value == .both else {
+                throw ViewerError("Sidebar lost a confirmed route change or delayed recovery")
+            }
+        }
+    }
+    var state = SidebarStatus()
+    guard state.observe(.offline, at: start) == nil, state.value == .offline,
+          state.observe(.both, at: start) == nil, state.value.online,
+          state.observe(.tail, at: start) == retry,
+          state.observe(.offline, at: retry) == retry + DiscoveryChecks.lifetime,
+          state.value == .both, state.observe(.unverified, at: retry) == nil,
+          state.value == .unverified, !state.value.online else {
+        throw ViewerError("Sidebar treated a partial miss as proof of offline or masked a pairing warning")
+    }
+    print("Stable saved computer indicators, cached misses, route loss, recovery, renames and pairing warnings passed")
 }

@@ -112,7 +112,8 @@ struct StreamStartup {
         guard let target else { return }
         let saved = MonitorOptions.load(target.id)[display]
         readout.remembered = saved != nil
-        readout.displayOptions = saved ?? temporaryMonitors[display] ?? MonitorOptions(options)
+        let owner = linked?.owner ?? self
+        readout.displayOptions = saved ?? owner.temporaryMonitors[display] ?? MonitorOptions(options)
         readout.profile = readout.displayOptions.profile
         readout.mode = readout.displayOptions.mode
         governor = StreamGovernor()
@@ -124,13 +125,19 @@ struct StreamStartup {
         if remember || readout.remembered {
             MonitorOptions.save(remember ? next : nil, for: target.id, display: id)
         }
-        temporaryMonitors[id] = remember ? nil : next
+        // Retain each screen's temporary choice across pane restarts and layout changes.
+        let owner = linked?.owner ?? self
+        owner.temporaryMonitors[id] = remember ? nil : next
         readout.remembered = remember
+        let previous = readout.displayOptions
         readout.displayOptions = next
         readout.profile = next.profile
         readout.mode = next.mode
-        governor = StreamGovernor()
         rtc.renderMeter.configure(mode: next.mode, jitter: (readout.value.jitterMS ?? 0) / 1000)
+        // Changing local playback does not change the remote encoder target.
+        guard previous.profile != next.profile || previous.fps != next.fps || previous.cap != next.cap ||
+              previous.reduceCovered != next.reduceCovered else { return }
+        governor = StreamGovernor()
         tune(rtc, sample: VideoPerformance())
     }
 
@@ -1150,13 +1157,6 @@ struct StreamStartup {
         }
     }
 
-    func setLinkedMode(_ mode: PlaybackMode) {
-        options.mode = mode
-        readout.displayOptions.mode = mode
-        readout.mode = mode
-        receiver?.renderMeter.configure(mode: mode, jitter: (readout.value.jitterMS ?? 0) / 1000)
-    }
-
     func stopGroup(then choice: String? = nil, select: Bool = false, closing: Bool = false,
                    failed: Bool = false, removingVirtual: Bool = false) {
         guard let group else { return }
@@ -1321,21 +1321,17 @@ struct StreamStartup {
                                 configureMonitor(value, remember: readout.remembered)
                             }
                         }
-                        readout.changeMode = { [weak self] mode in
-                            guard let self, generation == token else { return }
-                            if readout.remembered {
-                                var value = readout.displayOptions
-                                value.mode = mode
-                                configureMonitor(value, remember: true)
-                                return
+                        // Hosts without display IDs retain the single computer preference.
+                        if readout.activeDisplay == nil {
+                            readout.changeMode = { [weak self, weak rtc] mode in
+                                guard let self, let rtc, generation == token, receiver === rtc,
+                                      readout.activeDisplay == nil else { return }
+                                ViewerOptions.savePlayback(mode, for: target.id)
+                                options.mode = mode
+                                readout.displayOptions.mode = mode
+                                readout.mode = mode
+                                rtc.renderMeter.configure(mode: mode, jitter: (readout.value.jitterMS ?? 0) / 1000)
                             }
-                            if let linked, let owner = linked.owner, !owner.readout.remembered {
-                                owner.readout.changeMode?(mode)
-                                return
-                            }
-                            ViewerOptions.savePlayback(mode, for: target.id)
-                            setLinkedMode(mode)
-                            group?.setMode(mode)
                         }
                         let relay = api.isLAN ? target.tail.map { Signaling(endpoint: $0) } : api
                         if let relay {
@@ -1365,11 +1361,13 @@ struct StreamStartup {
                             refreshDisplays(status)
                             readout.serverUpdate = status.update
                             readout.serverFPS = status.sessions?.first { $0.id == id }?.fps
-                            guard readout.diagnosticsVisible else { return }
-                            let details = try? await api.encoderStats(id)
-                            guard generation == token, self.receiver === receiver, !Task.isCancelled,
-                                  scope(allowLegacy: true) == expected else { return }
-                            readout.encoderStats = details
+                            if readout.diagnosticsVisible {
+                                let details = try? await api.encoderStats(id)
+                                guard generation == token, self.receiver === receiver, !Task.isCancelled,
+                                      scope(allowLegacy: true) == expected else { return }
+                                readout.encoderStats = details
+                            }
+                            guard readout.computerVisible, readout.wake != nil else { return }
                             let source = api.isLAN ? try? await relay?.status(timeout: 3) : status
                             guard generation == token, self.receiver === receiver, !Task.isCancelled else { return }
                             if let source, scope()?.matches(source) == true {
@@ -1442,7 +1440,7 @@ struct StreamStartup {
                     // A static desktop can legitimately have no new frames.
                     let receiving = (sample?.packets ?? 0) > (previous?.packets ?? .max)
                     var silentLoss = false
-                    if now - lastTopology >= .seconds(group == nil ? 15 : 3), !readout.diagnosticsVisible,
+                    if now - lastTopology >= .seconds(group == nil ? 15 : 3), !readout.diagnosticsVisible, !readout.computerVisible,
                        !readout.switching, matcher != nil {
                         lastTopology = now
                         Task { [weak readout] in await readout?.refreshHost?() }

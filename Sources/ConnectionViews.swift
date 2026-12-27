@@ -1,13 +1,48 @@
 import TailRoveCore
 import SwiftUI
 
+// Presentation only. Never use the last visible route for a connection decision.
+struct SidebarStatus: Equatable {
+    private(set) var value: ComputerAvailability = .checking
+    private var pending: ComputerAvailability?
+    private var deadline: ContinuousClock.Instant?
+
+    // Renaming a computer or learning its LAN route does not change the target.
+    static func sameTarget(_ old: Computer, _ new: Computer) -> Bool {
+        guard old.id == new.id, old.address == new.address,
+              old.deviceId == nil || old.deviceId == new.deviceId else { return false }
+        if old.address.isEmpty || old.manualLAN == true || new.manualLAN == true {
+            return old.lanAddress == new.lanAddress
+        }
+        return true
+    }
+
+    // A refresh can restart the task while a lost route is being checked.
+    // Repeated reads from the same cache must not count as confirmation.
+    mutating func observe(_ result: ComputerAvailability, at now: ContinuousClock.Instant) -> ContinuousClock.Instant? {
+        let losingRoute = value.online && result != value && result != .both && result != .unverified
+        if losingRoute {
+            if pending != result {
+                pending = result
+                deadline = now + DiscoveryChecks.lifetime
+            }
+            if let deadline, now < deadline { return deadline }
+        }
+        pending = nil
+        deadline = nil
+        value = result
+        return nil
+    }
+}
+
 struct SavedComputerRow: View {
     let computer: Computer
     let active: Bool
     let favorite, recent: Bool
     let refresh: Int
     let select, connect: () -> Void
-    @ViewState private var availability = ComputerAvailability.checking
+    @ViewState private var status = SidebarStatus()
+    private var availability: ComputerAvailability { status.value }
 
     struct Check: Equatable {
         let computer: Computer
@@ -40,13 +75,27 @@ struct SavedComputerRow: View {
         .accessibilityLabel(Text(verbatim: computer.name))
         .accessibilityValue(Text(verbatim: availability.description))
         .accessibilityAction(named: "Connect", connect)
-        .onChange(of: computer) { availability = .checking }
+        .onChange(of: computer) { old, new in
+            if !SidebarStatus.sameTarget(old, new) { status = SidebarStatus() }
+        }
         .task(id: Check(computer: computer, refresh: refresh)) {
             while !Task.isCancelled {
+                let generation = await DiscoveryChecks.shared.generation
                 let result = await computer.availability()
+                let current = await DiscoveryChecks.shared.generation
                 guard !Task.isCancelled else { return }
-                availability = result
-                do { try await Task.sleep(for: .seconds(25)) } catch { return }
+                // Network changes and manual refreshes cancel outstanding probes.
+                // A cancelled result cannot prove the host or a route went away.
+                if generation != current {
+                    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                    continue
+                }
+                var next = status
+                let retry = next.observe(result, at: .now)
+                if next != status { status = next }
+                do {
+                    try await Task.sleep(until: retry ?? .now + .seconds(25), clock: .continuous)
+                } catch { return }
             }
         }
     }
@@ -136,7 +185,6 @@ struct DiscoveryView: View {
                 if discovery.loading { ProgressView().controlSize(.small) }
                 Button {
                     Task {
-                        await DiscoveryChecks.shared.invalidate()
                         await discovery.refresh(force: true)
                         refreshSaved()
                     }

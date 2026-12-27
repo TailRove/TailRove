@@ -8,7 +8,7 @@ extension ViewerUpdate {
     // knows about the rename. Run before SwiftUI, login services or sessions start.
     static func adoptTailRoveName() throws {
         let app = Bundle.main.bundleURL.standardizedFileURL
-        guard app == installed, app.lastPathComponent == "TailRemote Client.app",
+        guard app == installed, previousNames.contains(app.lastPathComponent),
               let rule = try? runningRule() else { return }
         try renameLegacy(app, build: build, using: rule) { target in
             LSRegisterURL(target as CFURL, true)
@@ -19,12 +19,12 @@ extension ViewerUpdate {
     }
 
     static func renameLegacy(_ app: URL, build: Int, using rule: SecRequirement,
-                             restart: (URL) -> Void) throws {
-        let target = app.deletingLastPathComponent().appendingPathComponent("TailRove.app", isDirectory: true)
+                             restart: ((URL) -> Void)?) throws {
+        let target = app.deletingLastPathComponent().appendingPathComponent(appName, isDirectory: true)
         var source = stat()
         var entry = stat()
         func unused(_ url: URL) -> Bool { lstat(url.path, &entry) != 0 && errno == ENOENT }
-        guard build > 0, app.lastPathComponent == "TailRemote Client.app",
+        guard build > 0, previousNames.contains(app.lastPathComponent),
               app.resolvingSymlinksInPath().path == app.path,
               lstat(app.path, &source) == 0, source.st_uid == geteuid(),
               unused(target), unused(recovery(target, build: build)),
@@ -40,9 +40,13 @@ extension ViewerUpdate {
         func sameBundle() -> Bool {
             lstat(target.path, &entry) == 0 && entry.st_dev == source.st_dev && entry.st_ino == source.st_ino
         }
-        if sameBundle(), (try? verify(target, using: rule)) == build { restart(target) }
+        if sameBundle(), (try? verify(target, using: rule)) == build {
+            // The development installer has no running viewer to restart.
+            guard let restart else { return }
+            restart(target)
+        }
         guard sameBundle(), renamex_np(target.path, app.path, UInt32(RENAME_EXCL)) == 0 else {
-            throw ViewerError("Open TailRove.app in Applications. The original filename is no longer available.")
+            throw ViewerError("Open \(appName) in Applications. The original filename is no longer available.")
         }
     }
 

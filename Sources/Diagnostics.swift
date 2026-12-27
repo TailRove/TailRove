@@ -12,6 +12,8 @@ enum VirtualDisplayAction {
 @MainActor final class VideoReadout: ObservableObject {
     @Published var value = VideoPerformance()
     @Published var children = [VideoReadout]()
+    // Secondary windows can preview their siblings without retaining the group.
+    weak var thumbnailOwner: VideoReadout?
     @Published var totalMbps: Double?
     @Published var raster = CGSize.zero
     @Published var transferRoute: String?
@@ -37,6 +39,7 @@ enum VirtualDisplayAction {
     @Published var actualPixels = false {
         didSet { desktop?.resetViewport() }
     }
+    // Belongs to the viewer window. A transport restart can reuse that window.
     @Published var pinToolbar = false {
         didSet { (desktop?.superview as? OverlaySurface)?.setPinned(pinToolbar) }
     }
@@ -80,7 +83,9 @@ enum VirtualDisplayAction {
     var saveScreens: ((DisplaySettings) -> Bool)?
     var refreshArrangement: (() async -> Void)?
     var selectorVisible = false
-    var toolbarBusy: Bool { selectorVisible || diagnosticsVisible }
+    var computerVisible = false
+    var settingsVisible = false
+    var toolbarBusy: Bool { selectorVisible || diagnosticsVisible || settingsVisible || computerVisible }
     weak var desktop: DesktopView?
     var chooseDisplay: ((String?) -> Void)?
     var changeMode: ((PlaybackMode) -> Void)?
@@ -135,10 +140,10 @@ enum VirtualDisplayAction {
         benchmarkResult = nil
         captureEdge = nil
         actualPixels = false
-        pinToolbar = false
         showHUD = false
         value = VideoPerformance()
         children = []
+        thumbnailOwner = nil
         totalMbps = nil
         raster = .zero
         routeNote = nil
@@ -191,6 +196,8 @@ enum VirtualDisplayAction {
         saveScreens = nil
         refreshArrangement = nil
         selectorVisible = false
+        computerVisible = false
+        settingsVisible = false
         displays = []
         chooseDisplay = nil
         changeMode = nil
@@ -200,30 +207,26 @@ enum VirtualDisplayAction {
 }
 
 struct Diagnostics: View {
+    static let width: CGFloat = 424
+    static let padding: CGFloat = 16
     @ObservedObject var readout: VideoReadout
     @ObservedObject var playback: Playback
     let setup: String
-    @DiagnosticState private var selection = ""
+    @Binding var selection: String
 
     var body: some View {
-        let streams = [readout] + readout.children
-        let selected = streams.first { $0.activeDisplay == selection } ?? readout
+        let selected = readout.selectedStream(selection)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Connection details", systemImage: "waveform.path.ecg").font(.headline)
-                if streams.count > 1 {
-                    Picker("Display", selection: Binding(get: { selected.activeDisplay ?? "" }, set: { selection = $0 })) {
-                        ForEach(Array(streams.enumerated()), id: \.offset) { index, stream in
-                            let title = readout.displays.first { $0.id == stream.activeDisplay }?.title ?? "Reconnecting"
-                            Text("\(index + 1) · \(title)").tag(stream.activeDisplay ?? "")
-                        }
-                    }
-                    LabeledContent("All displays", value: VideoPerformance(mbps: readout.totalMbps).bandwidthLabel)
+                if !readout.children.isEmpty {
+                    StreamPicker(readout: readout, selection: $selection)
+                    ConnectionTable.row("All displays", VideoPerformance(mbps: readout.totalMbps).bandwidthLabel)
                 }
                 if let note = readout.routeNote { Text(note).font(.caption).foregroundStyle(.secondary) }
                 StreamDetails(readout: selected, playback: playback, setup: setup)
-            }.padding(16)
-        }.frame(width: 366, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 140))
+            }.padding(Self.padding)
+        }.frame(width: Self.width, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 140))
     }
 }
 
@@ -243,10 +246,6 @@ private struct StreamDetails: View {
         }
     }
 
-    private func row(_ name: String, _ value: String?) -> some View {
-        LabeledContent(name) { Text(value ?? "—").foregroundStyle(.primary).monospacedDigit() }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("History", selection: $chart) {
@@ -262,88 +261,8 @@ private struct StreamDetails: View {
                                                     startPoint: .top, endPoint: .bottom))
             }
             .chartXAxis(.hidden).chartXScale(domain: min(-59.0, history.first?.time ?? 0)...0.0).frame(height: 86)
-            DisclosureGroup("Viewing options") {
-                VStack(alignment: .leading) {
-                    Toggle("Actual pixels · Option-scroll to pan", isOn: $readout.actualPixels)
-                        .disabled(readout.layout == .combined)
-                    if readout.actualPixels { Button("Reset to Fit · ⌃⌥⌘0") { readout.actualPixels = false } }
-                    Toggle("Pin full-screen toolbar", isOn: $readout.pinToolbar)
-                    Toggle("Show compact statistics", isOn: $readout.showHUD)
-                }
-            }
-            if readout.configureMonitor != nil { MonitorControls(model: readout) }
-            if readout.setProfile != nil {
-                Picker("This stream", selection: Binding(get: { readout.profile }, set: { readout.setProfile?($0) })) {
-                    ForEach(VideoProfile.allCases, id: \.self) { Text($0.rawValue) }
-                }.help("Choose Remember on this display to keep the stream settings.")
-            }
-            VStack(spacing: 6) {
-                row("TailRemote Server", readout.serverVersion)
-                if let info = readout.serverUpdate { ServerNotice(info: info) }
-                row("Session setup", setup)
-                row("Host identity", readout.stableIdentity ? "Device ID available" : "Address only")
-                row("Tablet input", readout.stylus ? "Native pen" : "Pointer")
-                row("WebRTC startup", readout.retriedTransport ? "Retried" : "First attempt")
-                row("Requested color", readout.requestedHDR ? "HDR10" : "SDR")
-                row("Playback timing", data.metal ? "Metal" : readout.bufferPolicy)
-                row("Media route", data.mediaRoute)
-                row("Clipboard and file requests", readout.transferRoute)
-                if let path = readout.encoderStats?.route, data.mediaRoute == "Tail" { row("Tailscale path", path) }
-                if let hz = readout.displays.first(where: { $0.id == readout.activeDisplay })?.refreshRate, hz > 0 {
-                    row("Remote refresh", String(format: "%.0f Hz", hz))
-                }
-                if let target = readout.streamTarget { row("Requested", target.label) }
-                if let note = readout.sizeNote { Text(note).font(.caption) }
-                if let note = readout.colorNote { Text(note).font(.caption) }
-                if let note = readout.rateNote { Text(note).font(.caption).foregroundStyle(.secondary) }
-                if let retry = readout.retryRate { Button("Retry rate change", action: retry) }
-                if let stats = readout.encoderStats {
-                    if let name = stats.encoderImplementation { row("Encoder", name) }
-                    if let ms = stats.avgEncodeMs { row("Encoding", String(format: "%.2f ms", ms)) }
-                    if let hdr = stats.hdr { row("Host HDR", hdr ? "On" : "Off") }
-                }
-                row("Native pixels", readout.displays.first { $0.id == readout.activeDisplay }?.pixelSize)
-                row("Delivered pixels", readout.raster == .zero ? nil : "\(Int(readout.raster.width)) × \(Int(readout.raster.height))")
-                if readout.stalled { row("Video", "Waiting for frames") }
-                else if data.idle { row("Video", "Idle · host frames unchanged") }
-                else if data.resumed { row("Video", "Resumed · gap includes idle") }
-                row("Video codec", data.codec)
-                row("Stream color", readout.color?.rawValue)
-                if readout.syncedAudio { row("Audio sync", "Shared WebRTC stream") }
-                row("Renderer", data.metal ? "Metal fallback" : "AVFoundation")
-                row("Delivery · p95 / raw max", data.p95Gap.flatMap { p95 in
-                    data.maxGap.map { String(format: "%.1f / %.1f ms", p95, $0) }
-                })
-                row("Scheduled gap · p95 / max", data.scheduledP95.flatMap { p95 in
-                    data.scheduledMax.map { String(format: "%.1f / %.1f ms", p95, $0) }
-                })
-                row("Host average", (readout.encoderStats?.framesPerSecond ?? readout.serverFPS).map { String(format: "%.1f FPS", $0) })
-                row("Decoded", data.fpsLabel)
-                row("Displayed", data.displayedFPS.map { String(format: "%.0f FPS", $0) })
-                row("Decoding", data.decodeLabel)
-                row("Presentation buffer", data.metal ? nil : data.delayMS.map { String(format: "%.1f ms", $0) })
-                row("Network round trip", data.latencyLabel)
-                row("Jitter", data.jitterMS.map { String(format: "%.1f ms", $0) })
-                row("Packet loss", data.loss.map { String(format: "%.2f%%", $0) })
-                row("Stream / renderer drops", "\(data.dropped.map(String.init) ?? "—") / \(data.rendererDrops.map(String.init) ?? "—")")
-                row("WebRTC freezes", data.freezes.map(String.init))
-                let prior = readout.history.dropLast().last
-                row("Last interval · drops", SessionReport.change(data.dropped, prior?.dropped) + " / " +
-                    SessionReport.change(data.rendererDrops, prior?.rendererDrops))
-                row("This stream", data.bandwidthLabel)
-                row("Audio", playback.status.isEmpty ? "Off" : playback.status)
-            }.font(.callout)
+            ConnectionTable(readout: readout, setup: setup, audio: playback.status)
             Divider()
-            if !readout.wakePeers.isEmpty {
-                Menu("Wake a computer on the remote network") {
-                    ForEach(readout.wakePeers) { peer in
-                        Button("Wake " + peer.name) { readout.wake?(peer) }
-                    }
-                }
-            }
-            Picker("Playback", selection: Binding(get: { readout.mode }, set: { readout.changeMode?($0) })) {
-                ForEach(PlaybackMode.allCases, id: \.self) { Text($0.rawValue) }
-            }
             DisclosureGroup("Diagnostics and benchmark") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Use the same motion for 30 seconds on each connection. RTT measures network round trips only.")
@@ -367,7 +286,6 @@ private struct StreamDetails: View {
                     }
                 }.onChange(of: ObjectIdentifier(readout)) { snapshot = nil }
             }
-            Text(readout.mode.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .task(id: ObjectIdentifier(readout)) {
             readout.diagnosticsVisible = true
@@ -377,5 +295,100 @@ private struct StreamDetails: View {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
         }
+    }
+}
+
+/// Live readings never participate in sizing the label column or the rows.
+struct ConnectionTable: View {
+    static let rowHeight: CGFloat = 24
+    @ObservedObject var readout: VideoReadout
+    let setup: String
+    let audio: String
+
+    private var data: VideoPerformance { readout.value }
+    private var videoState: String? {
+        if readout.stalled { return "Waiting for frames" }
+        if data.idle { return "Idle · host frames unchanged" }
+        if data.resumed { return "Resumed · gap includes idle" }
+        return (data.fps ?? 0) > 0 ? "Receiving frames" : nil
+    }
+
+    static func row(_ name: String, _ value: String?) -> some View {
+        let reading = value ?? "—"
+        return HStack(spacing: 0) {
+            Text(verbatim: name)
+                .foregroundStyle(.secondary)
+                .frame(width: 160, alignment: .leading)
+                .padding(.horizontal, 10)
+                .frame(maxHeight: .infinity)
+                .background(.primary.opacity(0.04))
+            Divider()
+            Text(verbatim: reading)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .help(reading)
+        }
+        .font(.callout)
+        .lineLimit(1)
+        .frame(height: rowHeight)
+        .overlay(alignment: .bottom) { Divider() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(reading)
+    }
+
+    var body: some View {
+        let display = readout.displays.first { $0.id == readout.activeDisplay }
+        let stats = readout.encoderStats
+        VStack(spacing: 0) {
+            Self.row("TailRemote Server", readout.serverVersion)
+            Self.row("Session setup", setup)
+            Self.row("Host identity", readout.stableIdentity ? "Device ID available" : "Address only")
+            Self.row("Tablet input", readout.stylus ? "Native pen" : "Pointer")
+            Self.row("WebRTC startup", readout.retriedTransport ? "Retried" : "First attempt")
+            Self.row("Requested color", readout.requestedHDR ? "HDR10" : "SDR")
+            Self.row("Playback timing", data.metal ? "Metal" : readout.bufferPolicy)
+            Self.row("Media route", data.mediaRoute)
+            Self.row("Clipboard and file requests", readout.transferRoute)
+            Self.row("Tailscale path", data.mediaRoute == "Tail" ? stats?.route : nil)
+            Self.row("Remote refresh", display?.refreshRate.flatMap { $0 > 0 ? String(format: "%.0f Hz", $0) : nil })
+            Self.row("Requested frame rate", readout.streamTarget.map { "\($0.fps) FPS" })
+            Self.row("Bitrate cap", readout.streamTarget.map { "\($0.maxBitrateMbps) Mbps" })
+            Self.row("Rate adjustment", readout.rateNote)
+            Self.row("Encoder", stats?.encoderImplementation)
+            Self.row("Encoding", stats?.avgEncodeMs.map { String(format: "%.2f ms", $0) })
+            Self.row("Host HDR", stats?.hdr.map { $0 ? "On" : "Off" })
+            Self.row("Native pixels", display?.pixelSize)
+            Self.row("Delivered pixels", readout.raster == .zero ? nil : "\(Int(readout.raster.width)) × \(Int(readout.raster.height))")
+            Self.row("Video", videoState)
+            Self.row("Video codec", data.codec)
+            Self.row("Stream color", readout.color?.rawValue)
+            Self.row("Renderer", data.metal ? "Metal fallback" : "AVFoundation")
+            Self.row("Delivery gap · p95", data.p95Gap.map { String(format: "%.1f ms", $0) })
+            Self.row("Delivery gap · raw max", data.maxGap.map { String(format: "%.1f ms", $0) })
+            Self.row("Scheduled gap · p95", data.scheduledP95.map { String(format: "%.1f ms", $0) })
+            Self.row("Scheduled gap · max", data.scheduledMax.map { String(format: "%.1f ms", $0) })
+            Self.row("Host average", (stats?.framesPerSecond ?? readout.serverFPS).map { String(format: "%.1f FPS", $0) })
+            Self.row("Decoded", data.fpsLabel)
+            Self.row("Displayed", data.displayedFPS.map { String(format: "%.0f FPS", $0) })
+            Self.row("Decoding", data.decodeLabel)
+            Self.row("Presentation buffer", data.metal ? nil : data.delayMS.map { String(format: "%.1f ms", $0) })
+            Self.row("Network round trip", data.latencyLabel)
+            Self.row("Jitter", data.jitterMS.map { String(format: "%.1f ms", $0) })
+            Self.row("Packet loss", data.loss.map { String(format: "%.2f%%", $0) })
+            Self.row("Stream drops", data.dropped.map(String.init))
+            Self.row("Renderer drops", data.rendererDrops.map(String.init))
+            Self.row("WebRTC freezes", data.freezes.map(String.init))
+            let prior = readout.history.dropLast().last
+            Self.row("Stream drops · interval", SessionReport.change(data.dropped, prior?.dropped))
+            Self.row("Renderer drops · interval", SessionReport.change(data.rendererDrops, prior?.rendererDrops))
+            Self.row("This stream", data.bandwidthLabel)
+            Self.row("Audio sync", readout.syncedAudio ? "Shared WebRTC stream" : nil)
+            Self.row("Audio", audio.isEmpty ? "Off" : audio)
+        }
+        .background(.primary.opacity(0.025))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.12)))
     }
 }

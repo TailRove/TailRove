@@ -18,7 +18,7 @@ struct AboutTailRove: View {
     @MainActor static func show() {
         if panel == nil {
             let window = NSPanel(contentViewController: NSHostingController(rootView: AboutTailRove()))
-            window.title = "About TailRove"
+            window.title = "About " + ViewerUpdate.displayName
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
@@ -31,7 +31,7 @@ struct AboutTailRove: View {
     var body: some View {
         VStack(spacing: 12) {
             TailRoveMark().frame(width: 86, height: 86)
-            Text("TailRove").font(.largeTitle.bold())
+            Text(ViewerUpdate.displayName).font(.largeTitle.bold())
             Text("Version " + SessionReport.clientBuild).foregroundStyle(.secondary)
             Text("Independent remote desktop viewer for TailRemote Server.")
                 .multilineTextAlignment(.center)

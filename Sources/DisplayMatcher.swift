@@ -1,7 +1,7 @@
 import TailRoveCore
 import Foundation
 
-private extension Host.Display {
+extension Host.Display {
     func sameMode(as other: Host.Display) -> Bool {
         guard let width, let height, let pixelWidth, let pixelHeight else { return false }
         return id == other.id && isVirtual == true && other.isVirtual == true &&

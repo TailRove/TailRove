@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## [1.10.0](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.0) · Display previews and Remote Spaces
+
+### Displays and desktops
+
+- Choose a display from live thumbnails in **Displays**. Active streams reuse decoded frames while the menu is open. Previews slow down under load or in Low Power Mode.
+- Select a display in Combined view to target **Playback** and **Remote Spaces** without closing the other streams. Use **Display settings → Remember on this display** to save playback preferences.
+- Hover over a virtual display and click **×** to remove it. TailRove asks for confirmation and checks the display again before removal.
+- Jump to a desktop with the numbered shortcuts under **Remote Spaces**. The active desktop is highlighted. The row only appears when the selected display has multiple confirmed desktops.
+- See a small preview of the current desktop and the last view of other desktops visited during this session. Unseen desktops show their numbers.
+
+### Optional desktop sharing
+
+- To enable desktop shortcuts, update TailRove on both Macs. On the remote Mac, select the approved viewer in **Settings → Access** and enable **Share desktop order and active Space**.
+- To preview inactive desktops, separately enable **Share inactive desktop previews** and grant Screen Recording on the remote Mac. The open menu requests up to four previews per second over Tailscale, even with LAN video. These images stay in memory.
+- Inactive capture uses an undocumented macOS interface. If unavailable, TailRove falls back to last-viewed previews or numbers. TailRemote Server needs no changes.
+
+### Toolbar and connection details
+
+- Pin the full-screen toolbar beside Disconnect without resizing video. Each viewer window remembers its pin until closed.
+- Open viewing options, display preferences and stream settings directly from the toolbar. Select the computer name or network badge for server notices and wake controls.
+- Find resolution controls in **Display settings**, layout and streaming in **Workspace settings**, and Korean/English switching in the keyboard button’s context menu.
+- Open performance readings for charts, statistics and benchmarks. Each reading has a separate row with aligned columns. Hover to read longer values.
+
+### Discovery and saved computers
+
+- Discover keeps verified computers visible during refreshes. Saved computers keep their online dot and LAN or Tail label. Both lists recheck missing routes or devices before removing them.
+
+### Local builds
+
+- Development builds now use **TailRove Dev** and a teal and blue icon in Finder, Raycast, the Dock and Command-Tab. Public installations keep the TailRove name and icon.
+
 ## [1.9.4](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.4) · Finder filename fix
 
 - Rename an older `TailRemote Client.app` installation to `TailRove.app` on its first normal launch after updating. Keep it in the same Applications folder and preserve its signing identity and settings. Leave the original name in place if the destination is occupied or the rename is unsafe.

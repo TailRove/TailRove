@@ -1,5 +1,6 @@
 @testable import TailRoveCore
 import SwiftUI
+import CoreImage
 
 @MainActor private final class DisplayHost: DisplayAPI {
     let primary = Host.Display(id: "panel", primary: true, isVirtual: false, canRestore: false,
@@ -47,6 +48,7 @@ import SwiftUI
 }
 
 @MainActor func checkDisplays() async throws {
+    try await checkRemoteSpaces()
     try checkHostWindows()
     try checkDisplayGroup()
     try checkCrossDisplayDrag()
@@ -657,7 +659,89 @@ import SwiftUI
     print("Three monitors, equal resolutions, screen coordinates, per-host defaults, shortcuts, direct switching and unplug recovery passed")
 }
 
+@MainActor private func checkDisplayPlayback() throws {
+    let first = VideoReadout(), second = VideoReadout()
+    first.activeDisplay = "panel"
+    second.activeDisplay = "virtual"
+    first.children = [second]
+    second.remembered = true
+    let domain = "TailRove.PlaybackTests." + UUID().uuidString
+    let store = UserDefaults(suiteName: domain)!
+    defer { store.removePersistentDomain(forName: domain) }
+    for screen in [first, second] {
+        screen.configureMonitor = { [weak screen] value, remember in
+            guard let screen, let display = screen.activeDisplay else { return }
+            screen.displayOptions = value
+            screen.mode = value.mode
+            if remember { MonitorOptions.save(value, for: "fixture", display: display, store: store) }
+        }
+    }
+    guard first.stream(forDisplay: "panel") === first, first.stream(forDisplay: "virtual") === second,
+          first.stream(forDisplay: "gone") == nil else { throw ViewerError("Invalid playback target") }
+    second.playbackSelection.wrappedValue = .smooth
+    first.playbackSelection.wrappedValue = .interactive
+    let saved = MonitorOptions.load("fixture", store: store)
+    guard first.mode == .interactive, second.mode == .smooth, saved.count == 1,
+          saved["virtual"]?.mode == .smooth, ViewerOptions.read("fixture", store: store).mode == .balanced else {
+        throw ViewerError("Playback settings leaked between displays")
+    }
+    let old = first.playbackSelection
+    first.switching = true
+    old.wrappedValue = .smooth
+    first.activeDisplay = "external"
+    first.switching = false
+    old.wrappedValue = .balanced
+    guard first.mode == .interactive else { throw ViewerError("Stale menu changed a different display") }
+    let legacy = VideoReadout()
+    legacy.changeMode = { [weak legacy] in legacy?.mode = $0 }
+    legacy.playbackSelection.wrappedValue = .smooth
+    guard legacy.mode == .smooth else { throw ViewerError("Playback failed without display IDs") }
+    print("Independent display playback, remembered and temporary choices, stale menus and legacy playback passed")
+}
+
+@MainActor private func checkDisplayPreviews() throws {
+    let viewer = VideoReadout(), secondary = VideoReadout(), host = DisplayHost()
+    let panel = host.primary
+    func screen(width: Int, temporary: Bool = false) -> Host.Display {
+        Host.Display(id: "virtual", primary: false, isVirtual: true, canRestore: temporary,
+                     width: width, height: 900, pixelWidth: width * 2, pixelHeight: 1800)
+    }
+    let virtual = screen(width: 1440)
+    viewer.activeDisplay = panel.id
+    secondary.activeDisplay = virtual.id
+    viewer.displays = [panel, virtual]
+    viewer.children = [secondary]
+    viewer.layout = .combined
+    viewer.manageVirtual = { _ in }
+    viewer.canManageVirtual = { $0.removableVirtual }
+    guard viewer.previewStream(nil) === viewer, viewer.previewStream(virtual.id) === secondary,
+          viewer.previewStream("missing") == nil, viewer.permitsRemoval(of: virtual),
+          !viewer.permitsRemoval(of: panel) else { throw ViewerError("Incorrect preview target or removal access") }
+    viewer.children = []
+    guard viewer.previewStream(virtual.id) == nil else { throw ViewerError("Preview redirected to another display") }
+    viewer.layout = .single
+    guard viewer.previewStream(virtual.id) === viewer, viewer.permitsRemoval(of: virtual) else {
+        throw ViewerError("Single display or inactive virtual screen unavailable")
+    }
+    for invalid in [[panel], [virtual], [panel, screen(width: 1920)], [panel, screen(width: 1440, temporary: true)]] {
+        viewer.displays = invalid
+        guard !viewer.permitsRemoval(of: virtual) else { throw ViewerError("Accepted a stale display confirmation") }
+    }
+    viewer.displays = [panel, virtual]
+    viewer.preparing = true
+    guard !viewer.permitsRemoval(of: virtual) else { throw ViewerError("Removal during layout change") }
+    viewer.preparing = false
+    viewer.switching = true
+    guard !viewer.permitsRemoval(of: virtual) else { throw ViewerError("Removal during display switch") }
+    viewer.switching = false
+    viewer.canManageVirtual = { _ in false }
+    guard !viewer.permitsRemoval(of: virtual) else { throw ViewerError("Ignored virtual management restrictions") }
+    print("Display previews, isolated stream targeting and stale removal confirmations passed")
+}
+
 @MainActor private func checkDisplayGroup() throws {
+    try checkDisplayPlayback()
+    try checkDisplayPreviews()
     func row(_ id: String) -> Host.Display {
         Host.Display(id: id, primary: id == "a", isVirtual: id == "virtual", canRestore: false,
                      width: 1600, height: 900, pixelWidth: 3200, pixelHeight: 1800)
@@ -890,4 +974,164 @@ private func checkCrossDisplayDrag() throws {
           ViewerOptions.saveScreens(options, for: "a", store: store),
           ViewerOptions.read("a", store: store).screens == options else { throw ViewerError("Workspace opt-out lost") }
     print("Workspace defaults, isolation, stream reuse, save order, opt-out and session authorization passed")
+}
+
+@MainActor private func checkRemoteSpaces() async throws {
+    func row(_ display: String, _ types: [Int], _ active: Int) -> [String: Any] {
+        ["Display Identifier": display, "Current Space": ["ManagedSpaceID": UInt64(active + 1)],
+         "Spaces": types.enumerated().map { ["type": $0.element, "ManagedSpaceID": UInt64($0.offset + 1)] as [String:Any] }]
+    }
+    let desktops = [0,0,4,0,0,0]
+    func inventory(_ active: Int) -> SpaceInventory? { SpaceInventory.parse(row("panel", desktops, active)) }
+    let all = [row("panel", desktops, 1), row("external", [0], 0)]
+    guard let five = LocalSpaces.select(all, key: "PANEL", main: true, separate: true),
+          five.offersShortcuts, five.active == 1, five.desktops == [0,1,3,4,5],
+          LocalSpaces.select(all, key: "external", main: false, separate: true)?.offersShortcuts == false,
+          LocalSpaces.select(all, key: "missing", main: false, separate: true) == nil,
+          LocalSpaces.select([row("Main", desktops, 1)], key: "external", main: false, separate: false) == five,
+          SpaceInventory.parse(row("panel",[0,4],1))?.offersShortcuts == false,
+          SpaceInventory.parse(row("panel",[0,0,0],2))?.desktops.count == 3,
+          SpaceInventory.parse(row("panel",[0,0],2)) == nil, SpaceInventory.parse(row("panel",[0,7],0)) == nil
+    else { throw ViewerError("Missing, invalid, full-screen and per-display desktop discovery") }
+
+    let peer = try Endpoint("test.example.ts.net")
+    let device = "desktop-test-123456"
+    let query = SpaceQuery(peer: peer, display: "panel", scope: .init(deviceID: device, sessions: ["one","two"]))
+    guard let frame = CGContext(data: nil, width: 196, height: 110, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage(),
+          let other = inventory(3), let fullScreen = inventory(2),
+          let changed = SpaceInventory.parse(row("panel", [0,0], 1)) else {
+        throw ViewerError("Space preview fixture")
+    }
+    let surface = DesktopView(frame: .zero)
+    let previews = surface.spacePreviews
+    let now = ContinuousClock.now
+    previews.offer(frame, for: query, now: now)
+    guard previews.confirm(five, for: query, now: now)[1] === frame else {
+        throw ViewerError("Space did not reuse the exact display thumbnail")
+    }
+    previews.offer(frame, for: query, now: now)
+    guard previews.confirm(other, for: query, now: now)[3] == nil else {
+        throw ViewerError("Assigned a transition frame to the next desktop")
+    }
+    previews.offer(frame, for: query, now: now + .seconds(1))
+    let seen = previews.confirm(other, for: query, now: now + .seconds(1))
+    guard seen.count == 2, seen[1] === frame, seen[3] === frame,
+          previews.confirm(fullScreen, for: query, now: now + .seconds(2)).count == 2 else {
+        throw ViewerError("Last-seen preview or desktop index changed")
+    }
+    previews.offer(frame, for: query, now: now + .seconds(3))
+    guard previews.confirm(fullScreen, for: query, now: now + .seconds(3))[2] == nil,
+          previews.confirm(changed, for: query, now: now + .seconds(4)).isEmpty else {
+        throw ViewerError("Retained a fullscreen app or stale desktop order")
+    }
+    let replacement = SpaceQuery(peer: peer, display: "panel", scope: .init(deviceID: device, sessions: ["new"]))
+    previews.offer(frame, for: query, now: now + .seconds(5))
+    guard previews.confirm(changed, for: query, now: now + .seconds(5)).count == 1,
+          previews.confirm(changed, for: replacement, now: now + .seconds(5)).isEmpty else {
+        throw ViewerError("Cross-session desktop image")
+    }
+    previews.offer(frame, for: query, now: now)
+    guard previews.confirm(five, for: query, now: now + .seconds(2)).isEmpty else {
+        throw ViewerError("Stale frame used for desktop preview")
+    }
+    previews.offer(frame, for: query, now: now)
+    _ = previews.confirm(five, for: query, now: now)
+    surface.detach()
+    guard previews.confirm(five, for: query, now: now).isEmpty else {
+        throw ViewerError("Disconnected desktop retained an image")
+    }
+    print("Shared thumbnail reuse, transition exclusion, full-screen, order, session isolation and disposal passed")
+    let panel = Host.Display(id: "panel", primary: true, isVirtual: false, canRestore: false,
+                             width: 1728, height: 1117, pixelWidth: 3456, pixelHeight: 2234)
+    var status = Host(deviceId: device, platform: "macos", sessions: [.init(id:"two"),.init(id:"one")],
+                      sameDevice: true, screenRecording: true, accessibility: true, displays: [panel])
+    guard let request = query.packet(), request.authorizedSpaceDisplay(status) == "panel",
+          !request.matchesAudio(status), request.spaceReply(request) == nil else { throw ViewerError("Space query scope") }
+    var reply = request
+    reply.spaces = five
+    let encoded = try JSONEncoder().encode(reply)
+    guard encoded.count < 1400, try request.spaceReply(JSONDecoder().decode(AudioLease.self, from: encoded)) == five,
+          reply.authorizedSpaceDisplay(status) == nil else { throw ViewerError("Space query reply") }
+    reply.spaceDisplay = "another"
+    guard request.spaceReply(reply) == nil else { throw ViewerError("Cross-display reply") }
+    status.deviceId = "another"
+    guard request.authorizedSpaceDisplay(status) == nil else { throw ViewerError("Space identity mismatch") }
+    status.deviceId = device
+    status.sessions?.append(.init(id:"other"))
+    guard request.authorizedSpaceDisplay(status) == nil else { throw ViewerError("Space session mismatch") }
+    let suite = "test.spaces." + UUID().uuidString
+    let store = UserDefaults(suiteName: suite)!
+    defer { store.removePersistentDomain(forName: suite) }
+    var permission = CompanionPermissions(peer:"trusted")
+    permission.layout = true
+    guard !permission.allowsSpaces("trusted") else { throw ViewerError("Implicit Space permission") }
+    permission.layout = false
+    permission.spaces = true
+    permission.save(store: store)
+    guard CompanionPermissions(store: store) == permission, permission.listening, permission.allowsSpaces("trusted"),
+          !permission.allowsSpaces("other"), !permission.audio else { throw ViewerError("Space approval scope") }
+
+    guard !permission.allowsSnapshots("trusted") else { throw ViewerError("Implicit preview permission") }
+    permission.snapshots = true
+    permission.save(store: store)
+    guard CompanionPermissions(store: store).allowsSnapshots("trusted"), !permission.allowsSnapshots("stranger")
+    else { throw ViewerError("Inactive preview peer scope") }
+    permission.spaces = false
+    permission.save(store: store)
+    guard !CompanionPermissions(store: store).snapshots, !permission.allowsSnapshots("trusted")
+    else { throw ViewerError("Inactive preview permission survived revocation") }
+
+    var pictureRequest = request
+    pictureRequest.spacePictures = true
+    var response = request
+    response.spaces = five
+    guard pictureRequest.spaceReply(response) == five else { throw ViewerError("Legacy inventory fallback") }
+    response.spacePictures = true
+    guard request.spaceReply(response) == nil, pictureRequest.spaceReply(response) == five,
+          let jpeg = SpaceCamera.encode(frame, context: CIContext(options: [.useSoftwareRenderer:true])) else {
+        throw ViewerError("Snapshot negotiation or image encoding failed")
+    }
+    let nonce = request.request
+    var batch = SnapshotBatch(nonce: nonce, inventory: five)
+    func feed(_ data: Data, slot: Int, token: UUID) throws {
+        for part in SnapshotPart.split(data, slot: slot, nonce: token).reversed() {
+            let wire = try JSONEncoder().encode(part)
+            guard wire.count <= 1200 else { throw ViewerError("Large preview datagram") }
+            _ = batch.accept(try JSONDecoder().decode(SnapshotPart.self, from: wire))
+        }
+    }
+    try feed(jpeg, slot: 0, token: UUID())
+    try feed(jpeg, slot: 1, token: nonce)
+    try feed(jpeg, slot: 2, token: nonce)
+    try feed(Data([0xff,0xd8,0,1]), slot: 4, token: nonce)
+    guard batch.pictures.isEmpty, !batch.accept(.end(UUID())),
+          SnapshotPart.split(Data(count: SnapshotPart.limit+1),slot:0,nonce:nonce).isEmpty
+    else { throw ViewerError("Wrong request, active desktop, fullscreen or corrupt image accepted") }
+    try feed(jpeg, slot: 0, token: nonce)
+    guard batch.accept(.end(nonce)), batch.pictures.count == 1,
+          let small = batch.pictures[0], small.width <= 116, small.height <= 72 else {
+        throw ViewerError("Bounded out-of-order preview reassembly")
+    }
+    print("Opt-in Space previews, consent revocation, legacy fallback, JPEG bounds and request isolation passed")
+
+    var index = 1, sent = [SpaceAction]()
+    func send(_ action: SpaceAction) -> Bool {
+        sent.append(action)
+        index += action == .next ? 1 : -1
+        return true
+    }
+    let forward = await SpaceNavigation.move(from: five, to: 4, read: { inventory(index) }, send: send, pause: { _ in })
+    guard forward, index == 5, sent == Array(repeating: .next, count: 4), let last = inventory(index) else {
+        throw ViewerError("Space navigation over full-screen app")
+    }
+    let back = await SpaceNavigation.move(from: last, to: 0, read: { inventory(index) }, send: send, pause: { _ in })
+    guard back, index == 0, sent.suffix(5).allSatisfy({$0 == .previous}) else { throw ViewerError("Space reverse") }
+    sent.removeAll()
+    let stale = await SpaceNavigation.move(from: five, to: 3, read: {inventory(0)}, send: send, pause: { _ in })
+    guard !stale, sent.isEmpty else { throw ViewerError("Stale Space selection sent input") }
+    let blocked = await SpaceNavigation.move(from: five, to: 4, read: {five}, send: send, pause: { _ in })
+    guard !blocked, sent == [.next] else { throw ViewerError("Repeated an unconfirmed desktop shortcut") }
+    print("Dynamic desktop counts, single Space hiding, membership, approval, full-screen traversal and verified switching passed")
 }

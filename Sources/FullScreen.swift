@@ -165,6 +165,9 @@ private final class ToolbarRegion: NSView {
         if value {
             trackPointer(at: CGPoint(x: bounds.midX, y: bounds.maxY), dragging: false)
             centerToolbar()
+        } else if let window, covers(window.mouseLocationOutsideOfEventStream) {
+            // Keep the other controls available until the pointer leaves.
+            return
         } else { hide() }
     }
 
@@ -354,11 +357,11 @@ private final class ToolbarRegion: NSView {
         }
         guard let host else { return }
         let width = display.frame.width
-        let size: ControlSize = width < 740 ? .mini : width < 890 ? .small : .regular
+        let layout = SessionBarLayout(width: width, floating: true)
         guard let surface = display.contentView as? OverlaySurface else { return }
         // Follow the fixed-size SwiftUI content, including optional audio controls.
         // The hosting frame itself is constrained by the AppKit slide animation.
-        host.rootView = AnyView(toolbar(true, capture.state).controlSize(size)
+        host.rootView = AnyView(toolbar(true, capture.state).modifier(layout)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { [weak surface] width in
                 surface?.centerToolbar(measurement: width)
             })

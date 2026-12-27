@@ -375,6 +375,7 @@ struct DisplayCanvas {
             pane.desktop.stage?.resizeAudioControls()
         }
         let readout = session.readout
+        readout.thumbnailOwner = owner.readout
         readout.displays = owner.readout.displays
         readout.manual = pane.id
         readout.screenSettings = owner.readout.screenSettings
@@ -494,10 +495,6 @@ struct DisplayCanvas {
         let values = panes.compactMap { $0.session.readout.value.mbps }
         guard let primary, values.count == panes.count else { return nil }
         return values.reduce(primary, +)
-    }
-
-    func setMode(_ mode: PlaybackMode) {
-        for pane in panes where !pane.session.readout.remembered { pane.session.setLinkedMode(mode) }
     }
 
     func checkTopology(_ rows: [Host.Display]) {
@@ -662,6 +659,7 @@ struct DisplayCanvas {
         window.delegate = nil
         self.window = nil
         desktop.stage?.leave()
+        session.readout.pinToolbar = false
         desktop.stage?.restoreWindow()
         desktop.removeFromSuperview()
         desktop.stage = nil

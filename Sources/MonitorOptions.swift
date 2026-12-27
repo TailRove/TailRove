@@ -79,8 +79,39 @@ struct MonitorOptions: Codable, Equatable {
     }
 }
 
+extension VideoReadout {
+    // Capture the display ID so a pending menu action cannot change a new stream.
+    var playbackSelection: Binding<PlaybackMode> {
+        let display = activeDisplay
+        return Binding(get: { self.mode }, set: { mode in
+            guard self.activeDisplay == display, !self.switching, mode != self.mode else { return }
+            if display != nil, let configure = self.configureMonitor {
+                var next = self.displayOptions
+                next.mode = mode
+                configure(next, self.remembered)
+            } else if display == nil {
+                self.changeMode?(mode)
+            }
+        })
+    }
+
+    var canChangePlayback: Bool {
+        !switching && (activeDisplay == nil ? changeMode != nil : configureMonitor != nil)
+    }
+}
+
+struct DisplayPlaybackPicker: View {
+    @ObservedObject var model: VideoReadout
+    var body: some View {
+        Picker("Playback", selection: model.playbackSelection) {
+            ForEach(PlaybackMode.allCases, id: \.self) { Text($0.rawValue) }
+        }.disabled(!model.canChangePlayback)
+    }
+}
+
 struct MonitorControls: View {
     @ObservedObject var model: VideoReadout
+    let menu: SessionMenu
     private func setting<T>(_ field: WritableKeyPath<MonitorOptions,T>) -> Binding<T> {
         Binding(get: { model.displayOptions[keyPath: field] }, set: { value in
             var next = model.displayOptions
@@ -89,23 +120,46 @@ struct MonitorControls: View {
         })
     }
     var body: some View {
-        DisclosureGroup("Display preferences") {
-            VStack(alignment: .leading, spacing: 7) {
+        switch menu {
+        case .display:
+            if model.configureMonitor != nil {
                 Toggle("Remember on this display", isOn: Binding(get: { model.remembered },
                     set: { model.configureMonitor?(model.displayOptions, $0) }))
-                if model.profile == .custom {
+                Toggle("Fit stream to window in Single view", isOn: setting(\.scaleToWindow))
+                Toggle("Reduce bandwidth when covered", isOn: setting(\.reduceCovered))
+                Toggle("Allow automatic HDR", isOn: setting(\.hdr))
+                    .help("An idle single display can reconnect to change color. Data Saver and Low Data use SDR.")
+            } else {
+                note("Display preferences need a connected display with a known ID.")
+            }
+            if let message = model.sizeNote { note(message) }
+            if let message = model.colorNote { note(message) }
+        case .stream:
+            if model.setProfile != nil {
+                Picker("Quality", selection: Binding(get: { model.profile }, set: { model.setProfile?($0) })) {
+                    ForEach(VideoProfile.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                if model.profile == .custom, model.configureMonitor != nil {
                     Picker("Target FPS", selection: setting(\.fps)) {
                         ForEach(StreamTarget.rates, id: \.self) { Text("\($0)") }
                     }
                     Stepper("Cap · \(model.displayOptions.cap) Mbps", value: setting(\.cap), in: 1...50)
                 }
-                Toggle("Fit stream to window in Single view", isOn: setting(\.scaleToWindow))
-                Toggle("Reduce bandwidth when covered", isOn: setting(\.reduceCovered))
-                Toggle("Allow automatic HDR", isOn: setting(\.hdr))
-                    .help("An idle single display can reconnect to change color. Data Saver and Low Data use SDR.")
-                Text("Low Data targets 30 FPS, 3 Mbps and up to 1080p. Capture size depends on host support.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if model.profile == .economy {
+                    note("Low Data targets 30 FPS, 3 Mbps and up to 1080p. Capture size depends on host support.")
+                }
+                note(model.remembered ? "Saved for this display." : "To keep this profile, turn on Remember on this display in Display preferences.")
+            } else if model.rateNote == nil {
+                note("This connection does not support live stream changes.")
             }
+            if let message = model.rateNote { note(message) }
+            if let retry = model.retryRate { Button("Retry rate change", action: retry) }
+        case .viewing:
+            EmptyView()
         }
+    }
+
+    private func note(_ message: String) -> some View {
+        Text(verbatim: message).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -61,7 +61,7 @@ struct TailRoveApp: App {
     @StateObject private var windows = HostWindows.shared
     @AppStorage("showViewerMenu") private var showMenu = false
     var body: some Scene {
-        WindowGroup("TailRove", id: "viewer", for: UUID.self) { token in
+        WindowGroup(ViewerUpdate.displayName, id: "viewer", for: UUID.self) { token in
             ViewerWindow(launchToken: token.wrappedValue)
         }
         .defaultSize(width: 880, height: 560)
@@ -71,7 +71,7 @@ struct TailRoveApp: App {
                 ViewerVisibilityCommand()
             }
             CommandGroup(replacing: .appInfo) {
-                Button("About TailRove") { AboutTailRove.show() }
+                Button("About " + ViewerUpdate.displayName) { AboutTailRove.show() }
                 #if PUBLIC_RELEASE
                 Button("Check for Updates…") { UpdateCenter.shared.present(manual: true) }
                 #endif
@@ -81,7 +81,7 @@ struct TailRoveApp: App {
             }
         }
         Settings { ViewerSettings(windows: windows) }
-        MenuBarExtra("TailRove", systemImage: "macwindow.on.rectangle",
+        MenuBarExtra(ViewerUpdate.displayName, systemImage: "macwindow.on.rectangle",
                      isInserted: .constant(windows.running || showMenu)) {
             WindowMenu(windows: windows)
         }
@@ -109,15 +109,15 @@ private struct WindowMenu: View {
         }
         ViewerVisibilityCommand()
         SettingsLink { Text("Settings…") }
-        Button("Show TailRove") {
+        Button("Show " + ViewerUpdate.displayName) {
             NSApp.activate()
             openWindow(id: "viewer")
         }
         if windows.enabled { Button("Stop Managing Windows") { windows.setEnabled(false) } }
         if windows.viewer.listening { Button("Revoke Viewer Access") { windows.authorize(.init(peer: "")) } }
         Divider()
-        Button("About TailRove") { AboutTailRove.show() }
-        Button("Quit TailRove") { NSApp.terminate(nil) }
+        Button("About " + ViewerUpdate.displayName) { AboutTailRove.show() }
+        Button("Quit " + ViewerUpdate.displayName) { NSApp.terminate(nil) }
     }
 }
 
@@ -236,7 +236,10 @@ struct ViewerWindow: View {
             guard phase == .live, let profile = session.target?.profile else { return }
             changeOrder { $0.visit(profile.id) }
         }
-        .onDisappear { session.disconnect() }
+        .onDisappear {
+            session.readout.pinToolbar = false
+            session.disconnect()
+        }
         .sheet(item: $configuring) { computer in
             ComputerSettings(computer: computer)
         }
@@ -309,7 +312,7 @@ struct ViewerWindow: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 9) {
                 TailRoveMark().frame(width: 32, height: 32)
-                Text("TailRove").font(.system(size: 17, weight: .semibold))
+                Text(ViewerUpdate.displayName).font(.system(size: 17, weight: .semibold))
             }.padding(.horizontal, 6).padding(.bottom, 12)
             row("Discover", "network", active: discovering) { choose(nil); discovering = true }
             row("Quick Connect", "bolt.fill", active: !discovering && selected == nil) { choose(nil) }

@@ -3,6 +3,30 @@ import SwiftUI
 
 private typealias ToolState<Value> = SwiftUI.State<Value>
 
+// Reserve space for the traffic lights, the optional headphones and the full-screen pin.
+struct SessionBarLayout: Equatable, ViewModifier {
+    let size: ControlSize
+    let summary: Bool
+
+    init(width: CGFloat, floating: Bool) {
+        size = width >= (floating ? 1020 : 1060) ? .regular : width >= 880 ? .small : .mini
+        summary = width < (floating ? 650 : 700)
+    }
+
+    func body(content: Content) -> some View {
+        content.controlSize(size).environment(\.summaryMetrics, summary)
+    }
+}
+
+private struct SummaryMetrics: EnvironmentKey { static let defaultValue = false }
+
+private extension EnvironmentValues {
+    var summaryMetrics: Bool {
+        get { self[SummaryMetrics.self] }
+        set { self[SummaryMetrics.self] = newValue }
+    }
+}
+
 // The title bar and the floating full-screen controls share labels and actions.
 struct SessionToolbar: View {
     static let inset: CGFloat = 8
@@ -19,6 +43,10 @@ struct SessionToolbar: View {
     var route: Route = .tailscale
     @ObservedObject var readout: VideoReadout
     @ToolState private var showStats = false
+    @ToolState private var showComputer = false
+    @ToolState private var menu: SessionMenu?
+    @ToolState private var streamID = ""
+    @Environment(\.summaryMetrics) private var summary
     private var media: Route? { readout.value.mediaRoute.flatMap(Route.init(rawValue:)) }
     var routeHelp: String {
         let path = media?.description ?? "Checking route"
@@ -32,7 +60,7 @@ struct SessionToolbar: View {
     @Environment(\.controlSize) private var controlSize
     private var narrow: Bool { controlSize == .mini }
     private var compact: Bool { narrow || controlSize == .small }
-    private var spacing: CGFloat { narrow ? 1 : compact ? 4 : 6 }
+    private var spacing: CGFloat { narrow ? 1 : (compact || fullScreen) ? 4 : 6 }
     let shortcuts, toggle, disconnect: () -> Void
 
     private var resolution: String { "\(Int(dimensions.width)) × \(Int(dimensions.height))" }
@@ -54,7 +82,7 @@ struct SessionToolbar: View {
                 separator
                 buttons.padding(.leading, narrow ? 0 : -5)
             }
-            .padding(.leading, 16)
+            .padding(.leading, 15)
             .padding(.trailing, 6)
             .frame(height: Self.height)
             .fixedSize()
@@ -73,7 +101,7 @@ struct SessionToolbar: View {
 
     private var status: some View {
         HStack(spacing: spacing) {
-            HStack(spacing: compact ? 4 : 7) {
+            HStack(spacing: (compact || fullScreen) ? 4 : 7) {
                 if !narrow {
                     Image(systemName: readout.inputBlocked ? "pause.fill" : "circle.fill")
                         .font(.system(size: 8, weight: .bold))
@@ -90,29 +118,46 @@ struct SessionToolbar: View {
                          tint: readout.color == .hdr10 ? .purple : .gray)
                 }
             }
-            .help(routeHelp)
+            .contentShape(Rectangle())
+            .onTapGesture { showComputer.toggle() }
+            .help(routeHelp + " · Click for computer options")
+            .popover(isPresented: $showComputer, arrowEdge: .bottom) {
+                ComputerMenu(name: name, readout: readout)
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(routeHelp)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens computer options")
+            .accessibilityAction { showComputer = true }
 
             separator
             DisplayStrip(readout: readout, resolution: resolution, kind: kind)
 
             separator
             HStack(spacing: spacing) {
-                metric(readout.value.decodeLabel, help: "Average decoding time per video frame on this Mac")
-                separator
+                if summary {
+                    Image(systemName: "chart.xyaxis.line").font(.system(size: 12)).accessibilityHidden(true)
+                } else {
+                    metric(readout.value.decodeLabel, help: "Average decoding time per video frame on this Mac")
+                    separator
+                }
                 metric(readout.value.fpsLabel, help: "Video frames decoded per second on this Mac")
-                separator
-                metric(readout.value.latencyLabel + " RTT", width: narrow ? 52 : compact ? 58 : 64,
-                       help: "Network round-trip time to \(name) over the active WebRTC connection")
-                separator
-                metric(readout.toolbarBandwidth, width: narrow ? 53 : compact ? 62 : 68,
-                       help: readout.layout == .combined ? "Total bandwidth across all displays" : "This stream, download and upload combined")
+                if !summary {
+                    separator
+                    metric(readout.value.latencyLabel + " RTT", width: narrow ? 52 : compact ? 58 : 64,
+                           help: "Network round-trip time to \(name) over the active WebRTC connection")
+                    separator
+                    metric(readout.toolbarBandwidth, width: narrow ? 53 : compact ? 62 : 68,
+                           help: readout.layout == .combined ? "Total bandwidth across all displays" : "This stream, download and upload combined")
+                }
             }
             .contentShape(Rectangle())
             .onTapGesture { showStats.toggle() }
             .popover(isPresented: $showStats, arrowEdge: .bottom) {
-                Diagnostics(readout: readout, playback: playback, setup: route.description)
+                Diagnostics(readout: readout, playback: playback, setup: route.description, selection: $streamID)
+                    .controlSize(.regular)
+                    .onAppear { readout.settingsVisible = true }
+                    .onDisappear { readout.settingsVisible = false }
             }
         }
     }
@@ -156,8 +201,28 @@ struct SessionToolbar: View {
         return playback.availability.isEmpty ? action : action + " · " + playback.availability
     }
 
+    var pinButton: ToolbarIcon? {
+        guard fullScreen else { return nil }
+        return ToolbarIcon(symbol: readout.pinToolbar ? "pin.fill" : "pin",
+                           label: readout.pinToolbar ? "Unpin toolbar" : "Pin toolbar",
+                           selected: readout.pinToolbar, action: { readout.pinToolbar.toggle() })
+    }
+
     private var buttons: some View {
         HStack(spacing: narrow ? 1 : 3) {
+            ForEach(SessionMenu.allCases, id: \.self) { item in
+                ToolbarIcon(symbol: item.symbol, label: item.rawValue, selected: menu == item) {
+                    menu = menu == item ? nil : item
+                }
+                .popover(isPresented: Binding(get: { menu == item }, set: { open in
+                    if !open && menu == item { menu = nil }
+                }), arrowEdge: .bottom) {
+                    SessionMenuContent(menu: item, readout: readout, selection: $streamID)
+                        .onAppear { readout.settingsVisible = true }
+                        .onDisappear { readout.settingsVisible = false }
+                }
+            }
+            separator
             if playback.supportsGrab {
                 ToolbarIcon(symbol: "headphones",
                             label: playback.settings.grab ? "Release Audio to \(name)" : "Grab Audio from \(name)",
@@ -173,11 +238,21 @@ struct SessionToolbar: View {
                 .accessibilityValue(playback.status)
             ToolbarIcon(symbol: capture == .active ? "keyboard.fill" : "keyboard",
                         label: shortcutHelp, selected: capture == .active, action: shortcuts)
+                .contextMenu {
+                    if readout.hangul {
+                        Button("Switch Korean / English · 한/영") {
+                            if readout.desktop?.sendHangul() != true {
+                                readout.desktop?.showNotice("Release held keys and wait for the display to reconnect.")
+                            }
+                        }.disabled(readout.inputBlocked || readout.preparing || readout.desktop?.inputReady != true)
+                    }
+                }
             ToolbarIcon(symbol: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                         label: fullScreen ? "Exit full screen" : "Enter full screen", action: toggle)
+            pinButton
             ToolbarIcon(symbol: "power", label: readout.isAdditional ? "Close this display" : readout.layout == .single ? "Disconnect from \(name)" : "Disconnect all displays from \(name)", destructive: true, action: disconnect)
         }
-        .controlSize(fullScreen ? .regular : .small)
+        .controlSize(fullScreen && !narrow ? .regular : .small)
     }
 }
 
@@ -197,7 +272,7 @@ private struct SessionGlass: ViewModifier {
     }
 }
 
-private struct ToolbarIcon: View {
+struct ToolbarIcon: View {
     @Environment(\.controlSize) private var controlSize
     let symbol, label: String
     var selected = false
@@ -230,9 +305,6 @@ private struct ToolbarIcon: View {
 // The accessory occupies the space immediately after the window buttons.
 @MainActor final class SessionTitleBar {
     static let minimumWidth: CGFloat = 560
-    private static func controlSize(for width: CGFloat) -> ControlSize {
-        width < 760 ? .mini : width < 920 ? .small : .regular
-    }
     private weak var window: NSWindow?
     private let accessory = NSTitlebarAccessoryViewController()
     private let controls: NSHostingView<AnyView>
@@ -241,14 +313,15 @@ private struct ToolbarIcon: View {
     private let increments: NSSize
     private var video = CGSize.zero
     private var fittedSize: CGSize?
-    private var controlSize = ControlSize.regular
+    private var layout: SessionBarLayout
 
     init(window: NSWindow, view: AnyView) {
         self.window = window
         visibility = window.titleVisibility
         aspect = window.contentAspectRatio
         increments = window.contentResizeIncrements
-        controls = NSHostingView(rootView: view)
+        layout = SessionBarLayout(width: window.frame.width, floating: false)
+        controls = NSHostingView(rootView: AnyView(view.modifier(layout)))
         controls.sizingOptions = [.intrinsicContentSize]
         controls.setFrameSize(controls.fittingSize)
         accessory.view = controls
@@ -258,8 +331,8 @@ private struct ToolbarIcon: View {
     }
 
     func update(view: AnyView, video size: CGSize) {
-        controlSize = Self.controlSize(for: window?.frame.width ?? 0)
-        controls.rootView = AnyView(view.controlSize(controlSize))
+        layout = SessionBarLayout(width: window?.frame.width ?? 0, floating: false)
+        controls.rootView = AnyView(view.modifier(layout))
         controls.frame.size.width = ceil(controls.fittingSize.width)
         guard size.width > 0, size.height > 0, video != size else { return }
         video = size
@@ -272,7 +345,7 @@ private struct ToolbarIcon: View {
     }
 
     func windowResized(view: @autoclosure () -> AnyView) {
-        guard let window, controlSize != Self.controlSize(for: window.frame.width) else { return }
+        guard let window, layout != SessionBarLayout(width: window.frame.width, floating: false) else { return }
         update(view: view(), video: video)
     }
 

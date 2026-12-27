@@ -404,6 +404,41 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         print("Viewer focus and keyboard handoff before close, and passive teardown passed")
     }
 
+    @MainActor static func checkConnectionTable() throws {
+        let readout = VideoReadout()
+        let width = Diagnostics.width - 2 * Diagnostics.padding
+        func measure(_ audio: String) -> CGSize {
+            let table = ConnectionTable(readout: readout, setup: "LAN", audio: audio)
+            return NSHostingView(rootView: table.frame(width: width)).fittingSize
+        }
+        let empty = measure("Off")
+        guard empty.width == width, empty.height == 43 * ConnectionTable.rowHeight else {
+            throw ViewerError("Expected a separate fixed-height row for each connection detail")
+        }
+        var stats = EncoderStats(networkPath: "peer-relay")
+        stats.encoderImplementation = "VideoToolbox HEVC"
+        stats.avgEncodeMs = 1.2
+        stats.hdr = true
+        readout.encoderStats = stats
+        readout.streamTarget = StreamTarget(fps: 120, maxBitrateMbps: 30)
+        readout.value = VideoPerformance(idle: true, fps: 8, rttMS: 9, mbps: 0.01, mediaRoute: "Tail")
+        readout.value.maxGap = 108.2
+        readout.value.scheduledP95 = 15.8
+        readout.value.dropped = 123
+        readout.value.rendererDrops = 4
+        readout.rateNote = "Presentation load"
+        readout.syncedAudio = true
+        guard measure("Receiving sound") == empty else { throw ViewerError("Live details changed table size") }
+        readout.value = VideoPerformance(resumed: true, fps: 120, rttMS: 1034, mbps: 128.5, mediaRoute: "LAN")
+        readout.rateNote = nil
+        readout.encoderStats = nil
+        readout.stalled = true
+        guard measure(String(repeating: "Audio message ", count: 12)) == empty else {
+            throw ViewerError("Long values or missing encoder readings moved connection details")
+        }
+        print("Connection table geometry stayed fixed across live, missing and long values")
+    }
+
     @MainActor static func checkOverlay(_ canvas: DesktopView, video: NSView) async throws {
         let original = video.frame
         guard SessionToolbar.Route.lan.rawValue == "LAN", SessionToolbar.Route.tailscale.rawValue == "Tail",
@@ -411,16 +446,38 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
             throw ViewerError("Incorrect connection label")
         }
         let readout = VideoReadout()
-        for (size, windowWidth, screenWidth) in [(ControlSize.mini, 560, 640), (.small, 760, 740), (.regular, 920, 890)] {
+        let child = VideoReadout()
+        child.activeDisplay = "secondary"
+        readout.children = [child]
+        guard readout.selectedStream("secondary") === child, readout.selectedStream("") === readout else {
+            throw ViewerError("Toolbar controls targeted the wrong display")
+        }
+        readout.children = []
+        guard readout.selectedStream("secondary") === readout else { throw ViewerError("Stale menu selection") }
+        readout.settingsVisible = true
+        guard readout.toolbarBusy else { throw ViewerError("Settings did not keep overlay open") }
+        readout.reset()
+        guard !readout.toolbarBusy else { throw ViewerError("Stale toolbar state") }
+        for menu in SessionMenu.allCases {
+            let content = SessionMenuContent(menu: menu, readout: readout, selection: .constant(""))
+            guard NSImage(systemSymbolName: menu.symbol, accessibilityDescription: nil) != nil,
+                  NSHostingView(rootView: content).fittingSize.width == 330 else {
+                throw ViewerError("Missing or oversized toolbar menu: \(menu.rawValue)")
+            }
+        }
+        for width: CGFloat in [560, 640, 650, 700, 760, 880, 890, 920, 1020, 1060] {
             for floating in [false, true] {
+                let layout = SessionBarLayout(width: width, floating: floating)
+                let size = layout.size
                 let view = SessionToolbar(name: "Studio MacBook 16", dimensions: CGSize(width: 3456, height: 2234),
                                           kind: .physical, fullScreen: floating, capture: .active, readout: readout,
                                           playback: Playback(), shortcuts: {}, toggle: {}, disconnect: {})
+                guard (view.pinButton != nil) == floating else { throw ViewerError("Pin must be full-screen only") }
                 readout.color = nil
                 readout.value.mediaRoute = nil
-                let baseline = NSHostingView(rootView: view.controlSize(size)).fittingSize
+                let baseline = NSHostingView(rootView: view.modifier(layout)).fittingSize
                 // Allow for Grab Audio and the native traffic lights in windowed mode.
-                let available = floating ? screenWidth - 33 : windowWidth - 90 - 29
+                let available = width - (floating ? 33 : 90 + 29)
                 guard baseline.width <= CGFloat(available),
                       baseline.height <= (floating ? OverlaySurface.barHeight : 26) else {
                     throw ViewerError("Connection pills overflowed the \(size) toolbar: \(baseline)")
@@ -429,7 +486,7 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
                     readout.value.mediaRoute = route.rawValue
                     for color in [StreamColor.hdr10, .sdr, .p3] {
                         readout.color = color
-                        let measured = NSHostingView(rootView: view.controlSize(size)).fittingSize
+                        let measured = NSHostingView(rootView: view.modifier(layout)).fittingSize
                         guard measured == baseline else {
                             throw ViewerError("Toolbar moved for \(route), \(color), \(size), floating=\(floating): \(baseline) to \(measured)")
                         }
@@ -446,14 +503,15 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         }
         readout.color = .hdr10
         readout.value.mediaRoute = "LAN"
-        for (size, limit) in [(ControlSize.mini, 640), (.small, 740), (.regular, 890)] {
+        for limit: CGFloat in [640, 650, 740, 880, 890, 1020] {
             let wide = toolbar(.physical, String(repeating: "Wide", count: 20), .active)
-            let host = NSHostingView(rootView: wide.controlSize(size))
+            let host = NSHostingView(rootView: wide.modifier(SessionBarLayout(width: limit, floating: true)))
             guard host.fittingSize.width + 33 <= CGFloat(limit) else {
                 throw ViewerError("Full-screen performance readings overflowed at \(limit) points: \(host.fittingSize.width)")
             }
         }
-        let bar = NSHostingView(rootView: toolbar(.physical, "Studio", .off))
+        let layout = SessionBarLayout(width: canvas.frame.width, floating: true)
+        let bar = NSHostingView(rootView: AnyView(toolbar(.physical, "Studio", .off).modifier(layout)))
         bar.sizingOptions = [.intrinsicContentSize]
         let surface = OverlaySurface(frame: canvas.frame, bar: bar)
         surface.resize(to: canvas.frame.size, menuHeight: 33)
@@ -483,7 +541,7 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         let corner = NSPoint(x: surface.barRegion.frame.minX + 9, y: surface.barRegion.frame.minY + 9)
         guard surface.revealed, bar.frame == surface.barRegion.bounds,
               abs(surface.barRegion.frame.midX - surface.bounds.midX) <= 0.5,
-              (650...835).contains(bar.frame.width),
+              bar.frame.width >= 650, bar.frame.width + 33 <= surface.bounds.width,
               surface.hitTest(outside) === canvas, surface.hitTest(corner) === canvas,
               surface.barRegion.frame.maxY == surface.bounds.maxY - 33,
               surface.hitTest(menu) === canvas, surface.hitTest(row)?.isDescendant(of: surface.barRegion) == true,
@@ -509,16 +567,16 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         try await Task.sleep(for: .milliseconds(50))
         surface.centerToolbar()
         guard surface.barRegion.frame == originalBar else { throw ViewerError("Metrics moved toolbar controls: \(originalBar) to \(surface.barRegion.frame)") }
-        // From the trailing edge, skip the padding, disconnect and full-screen buttons.
-        let keyboard = NSPoint(x: surface.barRegion.frame.maxX - SessionToolbar.inset - 6 - 2 * 33 - 15,
+        // From the trailing edge, skip the padding, disconnect, pin and full-screen buttons.
+        let keyboard = NSPoint(x: surface.barRegion.frame.maxX - SessionToolbar.inset - 6 - 3 * 33 - 15,
                                y: surface.barRegion.frame.midY)
         surface.pointerDown(at: keyboard)
         guard surface.revealed, surface.hitTest(keyboard)?.isDescendant(of: bar) == true else {
             throw ViewerError("Keyboard button click missed the hosted toolbar")
         }
-        bar.rootView = toolbar(.virtual, String(repeating: "Wide", count: 20), .active)
+        bar.rootView = AnyView(toolbar(.virtual, String(repeating: "Wide", count: 20), .active).modifier(layout))
         surface.centerToolbar()
-        guard (650...835).contains(bar.frame.width), bar.fittingSize.height == OverlaySurface.barHeight,
+        guard bar.frame.width >= 650, bar.frame.width + 33 <= surface.bounds.width, bar.fittingSize.height == OverlaySurface.barHeight,
               abs(surface.barRegion.frame.midX - surface.bounds.midX) <= 0.5 else {
             throw ViewerError("Toolbar failed to fit long computer names: \(bar.fittingSize)")
         }
@@ -528,16 +586,44 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         guard bar.isHidden, surface.hitTest(row) === canvas else { throw ViewerError("Remote menu obstructed") }
         surface.trackPointer(at: edge, dragging: false)
         guard surface.revealed else { throw ViewerError("Controls did not return after menu click") }
-        surface.setPinned(true)
+        readout.desktop = canvas
+        let other = VideoReadout()
+        let controls = SessionToolbar(name: "Studio", dimensions: canvas.videoSize, kind: .virtual,
+                                      fullScreen: true, capture: .active, readout: readout, playback: Playback(),
+                                      shortcuts: {}, toggle: {}, disconnect: {})
+        try await Task.sleep(for: .milliseconds(300))
+        let pin = NSPoint(x: surface.barRegion.frame.maxX - SessionToolbar.inset - 6 - 33 - 15,
+                          y: surface.barRegion.frame.midY)
+        guard !readout.pinToolbar, surface.hitTest(pin)?.isDescendant(of: bar) == true,
+              let button = controls.pinButton, !button.selected,
+              button.label == "Pin toolbar", button.symbol == "pin" else {
+            throw ViewerError("Missing floating toolbar pin")
+        }
+        button.action()
+        guard readout.pinToolbar, !other.pinToolbar else { throw ViewerError("Toolbar pin was not window-local") }
         surface.trackPointer(at: .zero, dragging: false)
         surface.pointerDown(at: menu)
         guard surface.revealed, canvas.frame == surface.bounds, video.frame == original else {
             throw ViewerError("Pinned toolbar hid or displaced video")
         }
-        surface.setPinned(false)
+        let next = OverlaySurface(frame: canvas.frame, bar: NSView(frame: bar.frame))
+        next.setPinned(readout.pinToolbar)
+        next.resize(to: canvas.frame.size, menuHeight: 33)
+        next.cancel()
+        guard next.revealed, let unpin = controls.pinButton, unpin.selected,
+              unpin.label == "Unpin toolbar", unpin.symbol == "pin.fill" else {
+            throw ViewerError("Toolbar lost pin on full-screen re-entry")
+        }
+        unpin.action()
+        guard !readout.pinToolbar else { throw ViewerError("Toolbar did not unpin") }
         surface.trackPointer(at: .zero, dragging: false)
         try await Task.sleep(for: .milliseconds(350))
         guard bar.isHidden, video.frame == original else { throw ViewerError("Controls did not retract") }
+        readout.pinToolbar = true
+        readout.reset()
+        guard readout.pinToolbar, !VideoReadout().pinToolbar else { throw ViewerError("Incorrect pin lifetime") }
+        readout.pinToolbar = false
+        print("Pin and unpin, independent viewers, transport reset and full-screen re-entry passed")
         print("Centered glass toolbar, corner and side clicks, instant full-screen controls, drag suppression, hover, retraction and fixed video geometry passed")
     }
 
@@ -1004,7 +1090,9 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         CVBufferSetAttachment(image, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
         CVBufferSetAttachment(image, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, .shouldPropagate)
         guard StreamColor.detect(buffer) == .hdr10, StreamColor.surface(buffer) === image,
-              buffer.toI420().width == 64 else { throw ViewerError("HDR surface or SDR conversion failed") }
+              buffer.toI420().width == 64,
+              ThumbnailSink.image(from: buffer, rotation: ._0)?.width == 64
+        else { throw ViewerError("HDR surface, preview or SDR conversion failed") }
         let sync = "m=video 9 UDP/TLS/RTP/SAVPF 35\r\na=msid:desktop screen\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=msid:desktop system-audio\r\n"
         guard Receiver.sharedMediaStream(sync),
               !Receiver.sharedMediaStream(sync.replacingOccurrences(of: "desktop system", with: "other system")),
@@ -1169,6 +1257,7 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
               video.frame == CGRect(x: 0, y: 90, width: 960, height: 540) else {
             throw ViewerError("Native video view did not fit the remote display")
         }
+        try checkConnectionTable()
         try await checkOverlay(canvas, video: video)
         // Non-native input must switch renderers exactly once, even if a
         // second frame arrives before the main queue replaces the view.
@@ -1193,6 +1282,9 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         guard answer.contains("H264/90000") else { throw ViewerError("Expected H264 answer") }
         try await viewer.accept(answer)
         let key = Wire.key("KeyA", down: true, mods: 0)
+        let preview = DisplayThumbnail()
+        preview.start(viewer.track)
+        defer { preview.stop() }
         var sent = false
         for n in 0..<240 {
             var image: CVPixelBuffer?
@@ -1205,7 +1297,11 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
                                       timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds))
             source.capturer(capturer, didCapture: frame)
             if viewer.ready && !sent { sent = viewer.send(key) }
-            if server.received.last == key && viewer.meter.snapshot.count >= 3 {
+            if server.received.last == key && viewer.meter.snapshot.count >= 3, let thumbnail = preview.image {
+                guard thumbnail.width == 196, thumbnail.height == 110 else { throw ViewerError("Unexpected preview dimensions") }
+                preview.stop()
+                guard preview.image == nil else { throw ViewerError("Closed preview retained a frame") }
+                print("Native H.264 thumbnail on existing stream, bounded raster and disposal passed")
                 guard let sample = await viewer.videoSample(), sample.frames > 0,
                       sample.decodeSeconds != nil, sample.timestamp > 0,
                       sample.path != nil, (sample.receivedBytes ?? 0) > 0, (sample.sentBytes ?? 0) > 0,
@@ -1278,6 +1374,9 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
     tile.videoSize = root.videoSize
     root.setCanvas(DisplayCanvas(rows, origins: [:], saved: [:]), primary: "left", others: [("right",tile)])
     root.layoutSubtreeIfNeeded()
+    let preview = DisplayThumbnail()
+    preview.start(second.track)
+    defer { preview.stop() }
     for _ in 0..<180 {
         var image: CVPixelBuffer?
         CVPixelBufferCreate(nil,320,180,kCVPixelFormatType_32BGRA,nil,&image)
@@ -1285,10 +1384,12 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         let frame = RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: image), rotation: ._0,
                                   timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds))
         source.capturer(capturer, didCapture: frame)
-        if second.ready && second.meter.snapshot.count >= 2 { break }
+        if second.ready && second.meter.snapshot.count >= 2 && preview.image != nil { break }
         try await Task.sleep(for: .milliseconds(40))
     }
-    guard first.ready, second.ready, root.target(at: CGPoint(x: 720,y: 240)) === tile,
+    guard first.ready, second.ready, preview.image?.width == 196,
+          root.thumbnailTrack === first.track, tile.thumbnailTrack === second.track,
+          root.target(at: CGPoint(x: 720,y: 240)) === tile,
           root.target(at: CGPoint(x: 240,y: 240)) === root,
           root.target(at: CGPoint(x: 720,y: 20)) == nil,
           !second.receivingAudio else { throw ViewerError("Second stream or hit test failed") }

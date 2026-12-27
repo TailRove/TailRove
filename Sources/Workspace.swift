@@ -35,7 +35,9 @@ struct CompanionPermissions: Equatable {
     var group = false
     var windows = false
     var layout = false
-    var listening: Bool { !peer.isEmpty && (audio || windows || layout) }
+    var spaces = false
+    var snapshots = false
+    var listening: Bool { !peer.isEmpty && (audio || windows || layout || spaces) }
 
     init(peer: String) { self.peer = peer }
 
@@ -44,6 +46,8 @@ struct CompanionPermissions: Equatable {
         peer = approved ?? store.string(forKey: "allowedAudioViewer") ?? ""
         guard !peer.isEmpty else { return }
         audio = store.string(forKey: "allowedAudioViewer") == peer
+        spaces = store.string(forKey: "allowedSpacesViewer") == peer
+        snapshots = spaces && store.string(forKey: "allowedSpacePicturesViewer") == peer
         layout = store.string(forKey: "allowedLayoutViewer") == peer
         windows = approved == nil ? audio && store.bool(forKey: "manageHostWindows") :
             store.string(forKey: "allowedWindowViewer") == peer
@@ -53,6 +57,8 @@ struct CompanionPermissions: Equatable {
     func save(store: UserDefaults = .standard) {
         store.set(peer, forKey: "approvedViewer")
         store.set(audio ? peer : "", forKey: "allowedAudioViewer")
+        store.set(spaces ? peer : "", forKey: "allowedSpacesViewer")
+        store.set(spaces && snapshots ? peer : "", forKey: "allowedSpacePicturesViewer")
         store.set(layout ? peer : "", forKey: "allowedLayoutViewer")
         store.set(windows ? peer : "", forKey: "allowedWindowViewer")
         store.set(audio && group ? peer : "", forKey: "allowedGroupAudioViewer")

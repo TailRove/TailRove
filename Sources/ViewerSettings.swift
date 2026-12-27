@@ -169,6 +169,7 @@ struct ViewerSettings: View {
             var next = windows.viewer
             next[keyPath: key] = value
             if !next.audio { next.group = false }
+            if !next.spaces { next.snapshots = false }
             windows.authorize(next)
         })
     }
@@ -272,6 +273,16 @@ struct ViewerSettings: View {
                 }
                 if !windows.viewer.peer.isEmpty {
                     Toggle("Share screen positions", isOn: permission(\.layout))
+                    Toggle("Share desktop order and active Space", isOn: permission(\.spaces))
+                        .help("Show numbered desktop shortcuts on the approved Mac. No window names or images are shared.")
+                    if windows.viewer.spaces {
+                        Toggle("Share inactive desktop previews", isOn: permission(\.snapshots))
+                            .help("Send small images of inactive desktops to the approved viewer while Displays is open.")
+                        if windows.viewer.snapshots && !CGPreflightScreenCaptureAccess() {
+                            Button("Allow Screen Recording…") { _ = CGRequestScreenCaptureAccess() }
+                            Text("Allow TailRove in Screen Recording, then reopen it.").foregroundStyle(.secondary)
+                        }
+                    }
                     Toggle("Allow workspace restore and cross-display dragging", isOn: permission(\.windows))
                     Toggle("Allow Grab Audio", isOn: permission(\.audio))
                     if windows.viewer.audio {

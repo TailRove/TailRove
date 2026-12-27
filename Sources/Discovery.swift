@@ -6,6 +6,7 @@ import Network
 // Keep UI-only results separate from login, session liveness and audio leases.
 actor DiscoveryChecks {
     static let shared = DiscoveryChecks()
+    static let lifetime: Duration = .seconds(6)
     private let monitor: NWPathMonitor?
     init(watchNetwork: Bool = true) { monitor = watchNetwork ? NWPathMonitor() : nil }
     deinit { monitor?.cancel() }
@@ -13,7 +14,7 @@ actor DiscoveryChecks {
     private var receivedInitialPath = false
     static let pathChange = Notification.Name("ViewerNetworkChanged")
     private var debounce: Task<Void, Never>?
-    private var generation = 0
+    private(set) var generation = 0
     private var active = 0
     private var queued = [CheckedContinuation<Void, Never>]()
 
@@ -68,7 +69,7 @@ actor DiscoveryChecks {
         } else {
             if results.count >= 128 { results = results.filter { $0.value.0 > now } }
             task = Task { await limited(load) }
-            results[key] = (now + .seconds(6), task)
+            results[key] = (now + Self.lifetime, task)
         }
         let result = await task.value
         guard generation == epoch, !Task.isCancelled, results[key]?.1 == task else { return .invalidated }
@@ -282,22 +283,66 @@ struct NetworkPeers {
     }
 }
 
+// Keep the visible rows and their metadata together. Resetting a Bonjour browser
+// or receiving only the first few probe responses is not evidence of a removal.
+struct DiscoverySnapshot: Equatable {
+    private(set) var computers: [FoundComputer]
+    private(set) var summaries: [String: String]
+    private(set) var warning: String
+
+    init(_ rows: [FoundComputer] = [], peers: NetworkPeers = NetworkPeers(), warning: String = "") {
+        computers = rows
+        summaries = Dictionary(uniqueKeysWithValues: rows.compactMap { row in
+            guard let summary = peers.metadata(row.tail)?.summary, !summary.isEmpty else { return nil }
+            return (row.id, summary)
+        })
+        self.warning = warning
+    }
+
+    // Preserve a missing row for one cache lifetime. Repeated Bonjour events
+    // must not extend the deadline, or a departed host could stay indefinitely.
+    mutating func reconcile(previous: Self, deadlines: inout [String: ContinuousClock.Instant],
+                            now: ContinuousClock.Instant) -> ContinuousClock.Instant? {
+        let live = computers
+        let ids = Set(live.map(\.id))
+        let addresses = Set(live.compactMap { $0.direct?.url })
+        // A LAN-only result can replace a dual-route result and vice versa.
+        // Never carry a previous identity or pairing into its replacement.
+        var pending = [String: ContinuousClock.Instant]()
+        for (index, row) in previous.computers.enumerated() {
+            guard !ids.contains(row.id) else { continue }
+            if let address = row.direct?.url, addresses.contains(address) { continue }
+            let deadline = deadlines[row.id] ?? now + DiscoveryChecks.lifetime
+            guard deadline > now else { continue }
+            pending[row.id] = deadline
+            computers.insert(row, at: min(index, computers.count))
+            summaries[row.id] = previous.summaries[row.id]
+        }
+        // A brief directory failure should not insert a banner above retained rows.
+        if !pending.isEmpty { warning = previous.warning }
+        deadlines = pending
+        return pending.values.min()
+    }
+}
+
 @MainActor final class Discovery: NSObject, ObservableObject, @preconcurrency NetServiceBrowserDelegate, @preconcurrency NetServiceDelegate {
-    @Published private(set) var computers: [FoundComputer] = []
+    @Published private(set) var snapshot = DiscoverySnapshot()
     @Published private(set) var loading = true
-    @Published private(set) var warning = ""
+    var computers: [FoundComputer] { snapshot.computers }
+    var warning: String { snapshot.warning }
     private var peers = NetworkPeers()
     private var local = [String: FoundComputer]()
     private var services = [String: NetService]()
     private var browser: NetServiceBrowser?
     private var lanError = false
     private var verification: Task<Void, Never>?
-    private var reading = false
+    private var reading: UUID?
+    private var deadlines = [String: ContinuousClock.Instant]()
 
     func run() async {
         stop()
-        reading = false
-        computers.removeAll()
+        reading = nil
+        lanError = false
         peers = NetworkPeers()
         let scanner = NetServiceBrowser()
         browser = scanner
@@ -325,46 +370,60 @@ struct NetworkPeers {
     }
 
     func metadata(_ item: FoundComputer) -> String? {
-        peers.metadata(item.tail)?.summary
+        snapshot.summaries[item.id]
     }
 
     func refresh(force: Bool = false) async {
-        guard !reading, let active = browser else { return }
-        reading = true
-        loading = true
+        guard (reading == nil || force), let active = browser, !Task.isCancelled else { return }
+        verification?.cancel()
+        let readID = UUID()
+        reading = readID
+        if force {
+            loading = true
+            await DiscoveryChecks.shared.invalidate()
+        }
         let value = await DiscoveryChecks.shared.directory(force: force)
-        guard browser === active else { return }
-        reading = false
+        guard browser === active, reading == readID else { return }
+        reading = nil
         guard !Task.isCancelled else { return }
         peers = value
         publish()
     }
 
+    private func display(_ next: DiscoverySnapshot) {
+        if next != snapshot { snapshot = next }
+    }
+
     private func publish() {
-        guard !reading, browser != nil else { return }
+        guard reading == nil, browser != nil else { return }
         verification?.cancel()
         let nearby = Array(local.values)
-        let ordered = peers.merged(with: nearby)
-        let candidates = Set(ordered.map(\.id))
-        computers.removeAll { !candidates.contains($0.id) }
-        loading = true
+        // Stream results on first discovery. On refresh, apply one complete
+        // result so response order and transient LAN aliases cannot move rows.
+        let incremental = computers.isEmpty
         verification = Task { [weak self, peers] in
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             let live = await peers.listening(with: nearby, progress: { [weak self] partial in
-                guard !Task.isCancelled, let self else { return }
-                let confirmed = Dictionary(uniqueKeysWithValues: partial.map { ($0.id, $0) })
-                let prior = Dictionary(uniqueKeysWithValues: self.computers.map { ($0.id, $0) })
-                self.computers = ordered.compactMap { confirmed[$0.id] ?? prior[$0.id] }
+                guard incremental, !Task.isCancelled, let self else { return }
+                self.display(DiscoverySnapshot(partial, peers: peers, warning: self.warning))
             }) { device in
                 let service = await DiscoveryChecks.shared.service(device)
                 // A local candidate comes from TailRemote Bonjour or verified HTTPS status.
                 return service == .confirmed || (service == .needsEvidence && device.direct != nil && device.nearby)
             }
             guard !Task.isCancelled, let self else { return }
-            self.computers = live
-            self.loading = false
-            self.warning = self.lanError ? "Allow Local Network access in System Settings to find nearby computers." :
+            let warning = self.lanError ? "Allow Local Network access in System Settings to find nearby computers." :
                 (!peers.hasDirectory ? "TailRemote’s peer list is unavailable. Showing nearby computers." : "")
+            var next = DiscoverySnapshot(live, peers: peers, warning: warning)
+            let recheck = next.reconcile(previous: self.snapshot, deadlines: &self.deadlines, now: .now)
+            self.display(next)
+            if self.loading { self.loading = false }
+            if let recheck {
+                do { try await Task.sleep(until: recheck, clock: .continuous) } catch { return }
+                guard !Task.isCancelled else { return }
+                self.verification = nil
+                await self.refresh()
+            }
         }
     }
 

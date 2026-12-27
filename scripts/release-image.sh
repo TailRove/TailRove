@@ -18,6 +18,7 @@ if $bridge; then product=TailRemoteClient; bundle="TailRemote Client"; fi
 out=.build
 mode=local
 if [[ $# == 0 ]]; then
+    bundle="TailRove Dev"
     signer=$(scripts/local-signing.sh)
     identifier=local.tailremoteclient.viewer
     version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
@@ -43,6 +44,7 @@ else
 fi
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || exit 2
 app="$out/TailRove.app"
+if [[ "$mode" == local ]]; then app="$out/$bundle.app"; fi
 [[ "${version%-rc.*}" == "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" ]]
 if [[ $# != 0 ]]; then
     [[ "$version" == "$(plutil -extract ViewerReleaseVersion raw "$app/Contents/Info.plist")" ]]

@@ -41,6 +41,8 @@ final class DesktopView: NSView {
     private var video = NSView(frame: .zero)
     private var renderer: RTCVideoRenderer?
     private var receiver: Receiver?
+    let spacePreviews = SpacePreviews()
+    var thumbnailTrack: RTCVideoTrack? { receiver?.track }
     private var readout: VideoReadout? { (stage?.session ?? tileSession)?.readout }
     var switchingDisplay: Bool { readout?.switching == true }
     // The active filter stays installed while the video changes, but the
@@ -127,6 +129,7 @@ final class DesktopView: NSView {
     }
 
     func attach(_ rtc: Receiver?) {
+        spacePreviews.reset()
         receiver = rtc
         if rtc?.clipboard?.transfers != nil { registerForDraggedTypes([.fileURL]) }
         rtc?.onCursor = { [weak self] in
@@ -174,6 +177,7 @@ final class DesktopView: NSView {
     }
 
     func detach() {
+        spacePreviews.reset()
         hud?.removeFromSuperview()
         hud = nil
         unregisterDraggedTypes()

@@ -18,6 +18,9 @@ struct AudioLease: Codable, Equatable {
     let probe: Bool
     let timestamp: TimeInterval
     // Older peers interpret a layout query as a harmless capability probe.
+    var spaceDisplay: String?
+    var spacePictures: Bool?
+    var spaces: SpaceInventory?
     var inspect: Bool?
     var features: CompanionFeatures?
     var groupAudio: Bool?
@@ -41,7 +44,11 @@ struct AudioLease: Codable, Equatable {
     }
 
     static func localOrigins(for host: Host) -> [String: CGPoint] {
-        var result = [String: CGPoint]()
+        localDisplays(for: host).mapValues { CGDisplayBounds($0).origin }
+    }
+
+    static func localDisplays(for host: Host) -> [String: CGDirectDisplayID] {
+        var result = [String: CGDirectDisplayID]()
         var displays = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(UInt32(displays.count), &displays, &count) == .success else { return [:] }
@@ -50,11 +57,11 @@ struct AudioLease: Codable, Equatable {
             let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue()
             let key = uuid.map { (CFUUIDCreateString(nil, $0) as String).lowercased() }
             if let row = host.displays.first(where: { $0.id == key || $0.id == "display-\(id)" }) {
-                result[row.id] = CGDisplayBounds(id).origin
+                result[row.id] = id
             } else { unmatched.append(id) }
         }
         if unmatched.count == 1, host.displays.contains(where: { $0.id == "virtual" }) {
-            result["virtual"] = CGDisplayBounds(unmatched[0]).origin
+            result["virtual"] = unmatched[0]
         }
         return result.count == host.displays.count ? result : [:]
     }
@@ -104,6 +111,9 @@ struct AudioRequests {
 
 final class AudioLink: @unchecked Sendable {
     private static let port: UInt16 = 37446
+    // An older companion can already own the audio/workspace socket.
+    // Desktop discovery must never replace it or receive audio commands.
+    fileprivate static let spacesPort: UInt16 = 37447
     private let fd: Int32
     private let peer: in_addr
     let own: Endpoint
@@ -147,7 +157,7 @@ final class AudioLink: @unchecked Sendable {
         return nil
     }
 
-    static func make(peer endpoint: Endpoint, listening: Bool) async throws -> AudioLink {
+    static func make(peer endpoint: Endpoint, listening: Bool, spacesOnly: Bool = false) async throws -> AudioLink {
         let own = try await CompanionEndpoint.shared.resolve()
         let ip = try tailIP(own), destination = try tailIP(endpoint)
         guard ip.s_addr != destination.s_addr, var index = interface(ip), index != 0 else {
@@ -160,7 +170,7 @@ final class AudioLink: @unchecked Sendable {
         local.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         local.sin_family = sa_family_t(AF_INET)
         local.sin_addr = ip
-        local.sin_port = (listening ? port : 0).bigEndian
+        local.sin_port = (listening ? (spacesOnly ? spacesPort : port) : 0).bigEndian
         guard setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &index, socklen_t(MemoryLayout<UInt32>.size)) == 0,
               fcntl(fd, F_SETFL, O_NONBLOCK) == 0,
               withUnsafePointer(to: &local, { p in
@@ -171,11 +181,20 @@ final class AudioLink: @unchecked Sendable {
 
     func send(_ packet: AudioLease, port: UInt16? = nil) {
         guard let data = try? JSONEncoder().encode(packet) else { return }
+        sendBytes(data, port: port ?? Self.port)
+    }
+
+    fileprivate func sendPart(_ part: SnapshotPart, port: UInt16) {
+        guard let data = try? JSONEncoder().encode(part), data.count <= 1200 else { return }
+        sendBytes(data, port: port)
+    }
+
+    private func sendBytes(_ data: Data, port: UInt16) {
         var dest = sockaddr_in()
         dest.sin_family = sa_family_t(AF_INET)
         dest.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         dest.sin_addr = peer
-        dest.sin_port = (port ?? Self.port).bigEndian
+        dest.sin_port = port.bigEndian
         _ = withUnsafePointer(to: &dest) { p in
             p.withMemoryRebound(to: sockaddr.self, capacity: 1) { target in
                 data.withUnsafeBytes { sendto(fd, $0.baseAddress, $0.count, 0, target, socklen_t(MemoryLayout<sockaddr_in>.size)) }
@@ -199,6 +218,37 @@ final class AudioLink: @unchecked Sendable {
         return nil
     }
 
+    static func desktopSpaces(_ query: SpaceQuery) async -> SpaceInventory? {
+        await desktopPage(query, pictures: false)?.inventory
+    }
+
+    static func desktopPage(_ query: SpaceQuery, pictures: Bool) async -> SnapshotBatch? {
+        guard let link = try? await make(peer: query.peer, listening: false),
+              var request = query.packet() else { return nil }
+        if pictures { request.spacePictures = true }
+        for attempt in 0..<16 {
+            guard !Task.isCancelled else { return nil }
+            if attempt % 8 == 0 { link.send(request, port: spacesPort) }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
+            guard let (reply, port) = link.receive(), port == Self.spacesPort,
+                  let result = request.spaceReply(reply) else { continue }
+            var batch = SnapshotBatch(nonce: request.request, inventory: result)
+            guard pictures, reply.spacePictures == true, result.offersShortcuts else { return batch }
+            for _ in 0..<20 {
+                guard !Task.isCancelled else { return nil }
+                for _ in 0..<48 {
+                    guard let (data, source) = link.receiveBytes() else { break }
+                    guard source == spacesPort, let part = try? JSONDecoder().decode(SnapshotPart.self, from: data)
+                    else { continue }
+                    if batch.accept(part) { return batch }
+                }
+                do { try await Task.sleep(for: .milliseconds(20)) } catch { return nil }
+            }
+            return batch
+        }
+        return nil
+    }
+
     static func displayOrigins(peer: Endpoint, session: String) async -> [String: CGPoint] {
         guard let link = try? await make(peer: peer, listening: false) else { return [:] }
         var request = AudioLease(sessionID: session, grab: true, probe: true)
@@ -215,7 +265,7 @@ final class AudioLink: @unchecked Sendable {
         return [:]
     }
 
-    func receive() -> (AudioLease, UInt16)? {
+    private func receiveBytes() -> (Data, UInt16)? {
         var source = sockaddr_in()
         var size = socklen_t(MemoryLayout<sockaddr_in>.size)
         var bytes = [UInt8](repeating: 0, count: 1401)
@@ -224,10 +274,15 @@ final class AudioLink: @unchecked Sendable {
                 recvfrom(fd, &bytes, 1401, 0, $0, &size)
             }
         }
-        guard count > 0, count <= 1400, source.sin_addr.s_addr == peer.s_addr,
-              let packet = try? JSONDecoder().decode(AudioLease.self, from: Data(bytes.prefix(count))),
+        guard count > 0, count <= 1400, source.sin_addr.s_addr == peer.s_addr else { return nil }
+        return (Data(bytes.prefix(count)), UInt16(bigEndian: source.sin_port))
+    }
+
+    func receive() -> (AudioLease, UInt16)? {
+        guard let (data, port) = receiveBytes(),
+              let packet = try? JSONDecoder().decode(AudioLease.self, from: data),
               abs(Date().timeIntervalSince1970 - packet.timestamp) < 5 else { return nil }
-        return (packet, UInt16(bigEndian: source.sin_port))
+        return (packet, port)
     }
 
     // Read only when datagrams arrive. The source retains the socket until
@@ -403,7 +458,11 @@ final class AudioRecovery {
     private var expiry: Task<Void, Never>?
     private var active: String?
 
+    private var spacesTask: Task<Void, Never>?
+
     func stop() {
+        spacesTask?.cancel()
+        spacesTask = nil
         dragHost.stop()
         task?.cancel()
         task = nil
@@ -426,8 +485,60 @@ final class AudioRecovery {
         return restored
     }
 
-    func start(_ peer: Endpoint) {
+    private static func serveSpaces(_ peer: Endpoint) async {
+        let viewer = peer.url.absoluteString
+        while !Task.isCancelled {
+            guard let link = try? await AudioLink.make(peer: peer, listening: true, spacesOnly: true) else {
+                try? await Task.sleep(for: .seconds(8))
+                continue
+            }
+            guard !Task.isCancelled else { return }
+            for await (request, port) in link.packets() {
+                guard !Task.isCancelled else { return }
+                let service = HostWindows.shared
+                guard request.isSpaceQuery, service.viewer.allowsSpaces(viewer),
+                      let host = await Signaling.discoveryStatus(link.own),
+                      !Task.isCancelled, service.viewer.allowsSpaces(viewer),
+                      let display = request.authorizedSpaceDisplay(host),
+                      let screen = AudioLease.localDisplays(for: host)[display],
+                      let inventory = LocalSpaces.read(screen) else { continue }
+                var reply = request
+                reply.spaces = inventory
+                reply.spacePictures = nil
+                // Only a fresh, explicit menu poll can trigger one bounded batch.
+                // Recheck ownership and privacy after capture, before sending any pixels.
+                guard request.spacePictures == true, service.viewer.allowsSnapshots(viewer),
+                      abs(Date().timeIntervalSince1970 - request.timestamp) < 1.5,
+                      SnapshotPlan.available, let plan = LocalSpaces.plan(screen, inventory: inventory) else {
+                    link.send(reply, port: port)
+                    continue
+                }
+                reply.spacePictures = true
+                link.send(reply, port: port)
+                let images = await SpaceCamera.shared.take(plan)
+                if !images.isEmpty, !Task.isCancelled, let latest = await Signaling.discoveryStatus(link.own),
+                   !Task.isCancelled, service.viewer.allowsSnapshots(viewer), SnapshotPlan.available,
+                   request.authorizedSpaceDisplay(latest) == display,
+                   AudioLease.localDisplays(for: latest)[display] == screen,
+                   LocalSpaces.plan(screen, inventory: inventory)?.slots == plan.slots {
+                    for (slot, data) in images {
+                        for part in SnapshotPart.split(data, slot: slot, nonce: request.request) {
+                            link.sendPart(part, port: port)
+                        }
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                link.sendPart(.end(request.request), port: port)
+            }
+        }
+    }
+
+    func start(_ peer: Endpoint, access: CompanionPermissions) {
         stop()
+        if access.allowsSpaces(peer.url.absoluteString) {
+            spacesTask = Task { await Self.serveSpaces(peer) }
+        }
+        guard access.audio || access.windows || access.layout else { return }
         task = Task {
             while !Task.isCancelled {
                 guard let link = try? await AudioLink.make(peer: peer, listening: true) else {
@@ -439,6 +550,7 @@ final class AudioRecovery {
                 guard !Task.isCancelled else { return }
                 for await (request, port) in link.packets() {
                     guard !Task.isCancelled else { return }
+                    guard request.spaceDisplay == nil, request.spaces == nil, request.spacePictures == nil else { continue }
                     if request.inspect == true {
                         let service = HostWindows.shared
                         guard request.probe, request.grab, request.features == nil,

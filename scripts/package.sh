@@ -12,17 +12,17 @@ verify() {
     done
     /usr/bin/plutil -extract ViewerBuildTime raw "$1/Contents/Info.plist" >/dev/null
 }
-app=.build/TailRove.app
+app=".build/TailRove Dev.app"
 verify "$app"
 work=$(mktemp -d /private/tmp/TailRove-package.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 ditto -c -k --keepParent "$app" "$work/TailRove.zip"
 ditto -x -k "$work/TailRove.zip" "$work/unpacked"
-verify "$work/unpacked/TailRove.app"
+verify "$work/unpacked/TailRove Dev.app"
 source scripts/core.sh
 compile_core -Osize
 swiftc "${core_module[@]}" -swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}" Sources/{Protocol,ViewerUpdate}.swift Tests/UpdateTests.swift -o "$work/verify"
-"$work/verify" "$work/unpacked/TailRove.app" "$rule" "$@"
+"$work/verify" "$work/unpacked/TailRove Dev.app" "$rule" "$@"
 mv "$work/TailRove.zip" .build/
 cd .build
 shasum -a 256 TailRove.zip > TailRove.zip.sha256

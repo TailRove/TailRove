@@ -10,11 +10,28 @@ import Security
             var rule: SecRequirement?
             guard SecRequirementCreateWithString(CommandLine.arguments[2] as CFString, [], &rule) == errSecSuccess,
                   let rule else { throw ViewerError("Invalid signing requirement") }
-            let canonical = ViewerUpdate.installed
-            let legacy = canonical.deletingLastPathComponent().appendingPathComponent("TailRemote Client.app", isDirectory: true)
-            // Keep a signed development installation in place. Never overwrite a public copy.
-            let destination = !FileManager.default.fileExists(atPath: canonical.path) &&
-                (try? ViewerUpdate.verify(legacy, using: rule)) != nil ? legacy : canonical
+            let destination = ViewerUpdate.installed
+            let newer = try ViewerUpdate.verify(source, using: rule)
+            guard source.lastPathComponent == ViewerUpdate.appName,
+                  destination.lastPathComponent == ViewerUpdate.appName,
+                  let info = Bundle(url: source)?.infoDictionary,
+                  info["CFBundleName"] as? String == ViewerUpdate.displayName,
+                  info["CFBundleDisplayName"] as? String == ViewerUpdate.displayName else {
+                throw ViewerError("Unexpected development app name.")
+            }
+            if !FileManager.default.fileExists(atPath: destination.path) {
+                // Only adopt a previous build signed with this local identity.
+                for name in ViewerUpdate.previousNames {
+                    let old = destination.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+                    guard let build = try? ViewerUpdate.verify(old, using: rule) else { continue }
+                    guard newer > build else { throw ViewerError("Select a newer development build.") }
+                    try ViewerUpdate.renameLegacy(old, build: build, using: rule, restart: nil)
+                    guard try ViewerUpdate.verify(destination, using: rule) == build else {
+                        throw ViewerError("Could not move the previous development build.")
+                    }
+                    break
+                }
+            }
             try ViewerUpdate.replace(source, at: destination, using: rule, launch: ViewerUpdate.checkLaunch)
             LSRegisterURL(destination as CFURL, true)
             print("Installed " + destination.path)

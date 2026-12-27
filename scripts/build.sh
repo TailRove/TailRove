@@ -66,14 +66,21 @@ swiftc "${common[@]}" "${core_module[@]}" -swift-version 6 -warnings-as-errors -
     Packages/TailRoveCore/Tests/TailRoveCoreTests/CoreTests.swift -o "$work/core-tests"
 "$work/core-tests"
 if $test_only; then
-    fixture="$work/TailRemote Client.app"
-    mkdir -p "$fixture/Contents/MacOS"
-    cp Info.plist "$fixture/Contents/"
-    plutil -insert ViewerBuildTime -integer 42 "$fixture/Contents/Info.plist"
-    swiftc "${common[@]}" "${core_module[@]}" -swift-version 6 -warnings-as-errors \
-        Sources/{ViewerUpdate,InstallName}.swift Tests/InstallNameTests.swift -o "$fixture/Contents/MacOS/TailRove"
-    codesign --force --options runtime --sign - "$fixture"
-    "$fixture/Contents/MacOS/TailRove" test-argument
+    test_name() {
+        fixture="$work/TailRemote Client.app"
+        mkdir -p "$fixture/Contents/MacOS"
+        cp Info.plist "$fixture/Contents/"
+        if [[ $# != 0 ]]; then
+            plutil -replace CFBundleIdentifier -string com.mriverodorta.TailRemoteClient "$fixture/Contents/Info.plist"
+        fi
+        plutil -insert ViewerBuildTime -integer 42 "$fixture/Contents/Info.plist"
+        swiftc "${common[@]}" "${core_module[@]}" -swift-version 6 -warnings-as-errors \
+            "$@" Sources/{ViewerUpdate,InstallName}.swift Tests/InstallNameTests.swift -o "$fixture/Contents/MacOS/TailRove"
+        codesign --force --options runtime --sign - "$fixture"
+        "$fixture/Contents/MacOS/TailRove" test-argument
+    }
+    test_name
+    test_name -D PUBLIC_RELEASE
     swiftc -swift-version 6 -warnings-as-errors -typecheck -D PUBLIC_RELEASE -D SIGNING_TRANSITION \
         -target arm64-apple-macosx14.0 -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}" -I "$work" \
         Sources/ViewerUpdate.swift scripts/SigningTransition.swift
@@ -104,8 +111,11 @@ if [[ -n "$release" ]]; then
     plutil -replace CFBundleShortVersionString -string "${release%-rc.*}" "$plist"
     plutil -replace CFBundleVersion -string "$build" "$plist"
     plutil -insert ViewerReleaseVersion -string "$release" "$plist"
+else
+    plutil -replace CFBundleName -string "TailRove Dev" "$plist"
+    plutil -replace CFBundleDisplayName -string "TailRove Dev" "$plist"
 fi
-swiftc "${common[@]}" Sources/Artwork.swift scripts/Icon.swift -o "$work/icon"
+swiftc "${common[@]}" ${flags[@]+"${flags[@]}"} Sources/Artwork.swift scripts/Icon.swift -o "$work/icon"
 "$work/icon" "$work/AppIcon.iconset"
 iconutil -c icns "$work/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 swiftc "${common[@]}" ${flags[@]+"${flags[@]}"} -swift-version 6 -warnings-as-errors -Osize -whole-module-optimization -Xlinker -dead_strip -F "$fw" -framework WebRTC \
@@ -142,8 +152,9 @@ if [[ -n "$release" ]]; then
     echo "Built $out/TailRove.app without replacing the development viewer"
     exit 0
 fi
-installed=.build/TailRove.app
+installed=".build/TailRove Dev.app"
 baseline=$installed
+if [[ ! -d "$baseline" ]]; then baseline=.build/TailRove.app; fi
 if [[ ! -d "$baseline" ]]; then baseline=.build/TailRemoteClient.app; fi
 if [[ -d "$baseline" ]]; then
     old=$(/usr/bin/codesign -d -r- "$baseline" 2>&1 | sed -n 's/^designated => //p')
@@ -154,8 +165,8 @@ if [[ -d "$baseline" ]]; then
     fi
 fi
 mkdir -p .build
-rm -rf .build/TailRove.app
-mv "$app" .build/
-echo "Built .build/TailRove.app"
-swiftc "${common[@]}" "${core_module[@]}" Sources/{Protocol,ViewerUpdate}.swift scripts/Install.swift -o "$work/install"
+rm -rf "$installed"
+mv "$app" "$installed"
+echo "Built $installed"
+swiftc "${common[@]}" "${core_module[@]}" Sources/{Protocol,ViewerUpdate,InstallName}.swift scripts/Install.swift -o "$work/install"
 "$work/install" "$installed" "$requirement"

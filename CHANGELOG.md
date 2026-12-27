@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [1.9.1](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.1) · More reliable reconnects and session checks
+
 - Keep verified device IDs when saving a discovered Mac, editing a LAN override or reconnecting. Stop if a known identity disappears or changes. Older hosts that never provided an ID remain supported.
 - Recheck the active viewer group before clipboard transfers, file transfers, wake requests and display changes. Leave virtual displays alone if a host locks or changes identity.
 - Preserve temporary monitor settings across automatic reconnects. Delay automatic video adjustments during a remote copy without blocking keyboard shortcuts.

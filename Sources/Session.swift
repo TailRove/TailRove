@@ -87,6 +87,25 @@ struct StreamStartup {
     private var colorDestination: NSScreen?
     private var lastColorReconnect: ContinuousClock.Instant?
     private var legacySessionList = false
+
+    // Authorize host-wide actions against this connection, including all current panes.
+    func scope(allowLegacy: Bool = false) -> ViewerScope? {
+        let root = linked?.owner ?? self
+        guard let primary = root.streamID else { return nil }
+        let ids = root.group?.streamIDs ?? [primary]
+        guard ids.contains(primary), let current = streamID, ids.contains(current) else { return nil }
+        return ViewerScope(deviceID: root.verifiedIdentity, sessions: ids,
+                           legacy: allowLegacy && root.legacySessionList)
+    }
+
+    // Keep the verified ID on the retry target. The profile stays unchanged until
+    // the library can compare it with the original saved entry.
+    private func rememberIdentity(_ host: Host) {
+        guard let id = host.deviceId else { return }
+        target?.deviceId = id
+        target?.confirmedIdentity = true
+    }
+
     private var activeOptions: ViewerOptions { readout.displayOptions.applying(to: options) }
 
     private func loadMonitor(_ display: String) {
@@ -117,7 +136,7 @@ struct StreamStartup {
 
     private func fitStream(_ row: Host.Display?, rtc: Receiver) {
         guard sizeRetry.ready(at: .now), sizing == nil, group == nil, linked == nil,
-              let surface, let window = surface.window, surface.visibleForPlayback, !surface.busy,
+              let surface, let window = surface.window, surface.visibleForPlayback, !surface.busyForAdaptation,
               !readout.inputBlocked, !readout.preparing, let w = row?.pixelWidth, let h = row?.pixelHeight else { return }
         let desired = readout.displayOptions.captureEdge(pixels: CGSize(width: w, height: h),
             viewport: surface.convertToBacking(surface.bounds).size, actual: readout.actualPixels)
@@ -219,7 +238,9 @@ struct StreamStartup {
     func connect(_ computer: FoundComputer, tailscaleOnly: Bool = false, pairLAN: Bool = false, pairing: (LANPair, String)? = nil,
                  recovering: Bool = false, start: DisplayStart? = nil, encrypted: Bool = false) {
         let returning = recovering ? resumeFullScreen : start != nil && surface?.window is DisplayWindow
+        let overrides = (recovering || start != nil) && target?.id == computer.id ? temporaryMonitors : [:]
         disconnect()
+        temporaryMonitors = overrides
         if !recovering {
             readout.events = []
             failureReport = ""
@@ -276,9 +297,11 @@ struct StreamStartup {
                     }
                     guard generation == token else { return }
                     if status?.sameDevice == true { throw ViewerError("This is your own Mac.") }
-                    if let saved = profile?.deviceId ?? (computer.confirmedIdentity ? computer.deviceId : nil),
-                       let current = status?.deviceId, saved != current {
-                        throw SessionReviewError(message: "This address now identifies another computer. Verify it before saving a new profile.")
+                    if let status {
+                        guard computer.matchesIdentity(status) else {
+                            throw SessionReviewError(message: "This address no longer confirms the saved computer. Verify it before saving a new profile.")
+                        }
+                        rememberIdentity(status)
                     }
                     if !skipDirect {
                         var address = secure == nil ? computer.direct : nil
@@ -326,11 +349,11 @@ struct StreamStartup {
                         try await lan.authenticate(code)
                         let host = try await lan.status(timeout: 3)
                         try Task.checkCancellation()
-                        if let tail = computer.tail, let url = host.url, !url.isEmpty,
-                           (try? Endpoint(url)) != tail { throw ViewerError("The LAN computer has a different identity.") }
-                        if let expected = status?.deviceId ?? profile?.deviceId, let current = host.deviceId, current != expected {
-                            throw SessionReviewError(message: "The LAN computer has a different device ID. Verify its address before pairing.")
+                        guard generation == token else { throw CancellationError() }
+                        guard target?.matchesIdentity(host) == true, !host.invalidOwnership else {
+                            throw SessionReviewError(message: "Cannot verify the LAN computer. Check its address before pairing.")
                         }
+                        rememberIdentity(host)
                         if host.screenRecording == false || host.accessibility == false { throw Signaling.Refusal.permission }
                         if !host.displays.isEmpty { _ = try host.selectedDisplay() }
                         if pairing != nil {
@@ -395,7 +418,7 @@ struct StreamStartup {
                     recoveryTask = Task { [weak self] in
                         do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                         guard let self, generation == token else { return }
-                        connect(computer, tailscaleOnly: tailscaleOnly, recovering: true, start: fallBack ? displayStart : nil)
+                        connect(target ?? computer, tailscaleOnly: tailscaleOnly, recovering: true, start: fallBack ? displayStart : nil)
                     }
                     return
                 }
@@ -444,10 +467,10 @@ struct StreamStartup {
         var host = initialHost
         acceptedViewers.removeAll()
         if host.sameDevice == true { throw Signaling.Refusal.conflict }
-        let expected = target?.profile?.deviceId ?? (target?.confirmedIdentity == true ? target?.deviceId : nil)
-        if let current = host.deviceId, let saved = expected, saved != current {
-            throw SessionReviewError(message: "The saved computer has a different device ID. Verify its address before reconnecting.")
+        guard target?.matchesIdentity(host) == true else {
+            throw SessionReviewError(message: "Cannot confirm the saved computer. Verify its identity before reconnecting.")
         }
+        rememberIdentity(host)
         if host.sessionLocked == true { throw Signaling.Refusal.locked }
         if host.invalidOwnership { throw SessionReviewError(message: "Cannot verify active viewers. Refresh and try again.") }
         if let sessions = host.sessions, !sessions.isEmpty {
@@ -458,7 +481,8 @@ struct StreamStartup {
             mayAsk = false
             let before = Set(sessions.map(\.id))
             host = try await api.status()
-            guard host.deviceId == initialHost.deviceId, let current = host.sessions, Set(current.map(\.id)).isSubset(of: before),
+            guard generation == token, !Task.isCancelled, host.url == initialHost.url,
+                  host.deviceId == initialHost.deviceId, let current = host.sessions, Set(current.map(\.id)).isSubset(of: before),
                   host.sameDevice != true, host.sessionLocked != true else { throw Signaling.Refusal.conflict }
             acceptedViewers = Set(current.map(\.id))
         }
@@ -473,7 +497,9 @@ struct StreamStartup {
                 let mode = try ScreenMode(size: CGSize(width: 1920, height: 1080), scale: 1)
                 _ = try await api.configureVirtual(mode, create: true)
                 host = try await api.status()
-                guard host.sessions?.isEmpty == true, host.displays.contains(where: { $0.kind == .virtual })
+                guard generation == token, !Task.isCancelled, host.url == fresh.url, host.deviceId == fresh.deviceId,
+                      host.sameDevice == false, host.sessionLocked != true, host.sessions?.isEmpty == true,
+                      host.displays.contains(where: { $0.kind == .virtual })
                 else { throw Signaling.Refusal.conflict }
                 workspaceNotice = "The remote virtual desktop stays available for your next connection."
             } catch {
@@ -507,6 +533,7 @@ struct StreamStartup {
         readout.stylus = host.stylus == true
         readout.hangul = Keyboard.supportsHangul(platform: host.platform, version: host.update?.current)
         verifiedIdentity = host.deviceId
+        legacySessionList = host.sessions == nil
         readout.stableIdentity = host.deviceId != nil
         if var profile = learnedProfile ?? target?.profile, let id = host.deviceId, profile.deviceId == nil {
             profile.deviceId = id
@@ -521,7 +548,8 @@ struct StreamStartup {
         let initialKind = host.displays.first { $0.id == display }?.kind ?? .physical
         displayKind = initialKind
         if host.platform == "macos" {
-            matcher = DisplayMatcher(api: api, session: answer.sessionID, original: display)
+            matcher = DisplayMatcher(api: api, session: answer.sessionID, original: display,
+                                     deviceID: verifiedIdentity, legacy: legacySessionList)
             matcher?.restoreWindows = options.screens.restoreWindows != false
             matcher?.keepVirtual = options.screens.keepVirtual != false
             workspaceNotice = nil
@@ -696,33 +724,31 @@ struct StreamStartup {
         // A display stream has its own input channel but shares the host pasteboard.
         let privacy = options.secureTransfers && api.isLAN
         let transfer = privacy ? target?.tail.map { Signaling(endpoint: $0) } : api
-        let verify: @MainActor (Bool) async throws -> Signaling = { [weak self] files in
-            guard let transfer, let self, generation == token, let (_, id) = remote else {
+        let verify: @MainActor () async throws -> (api: Signaling, host: Host) = { [weak self] in
+            guard let transfer, let self, generation == token, let expected = scope(allowLegacy: !privacy) else {
                 throw ViewerError("Transfers require a verified connection. Check Tailscale.")
             }
-            if privacy || files {
-                let status = try await transfer.status(timeout: 3)
-                guard generation == token, streamID == id, !status.invalidOwnership,
-                      status.sessionLocked != true,
-                      status.sessions?.contains(where: { $0.id == id }) ?? (!privacy && legacySessionList)
-                else { throw ViewerError("Cannot verify the active session. Transfer canceled.") }
-                if privacy {
-                    guard status.sameDevice == false, status.deviceId == verifiedIdentity, let url = status.url,
-                          let endpoint = try? Endpoint(url), endpoint == target?.tail
-                    else { throw ViewerError("Cannot verify this session over HTTPS. Transfer canceled.") }
-                }
+            let status = try await transfer.status(timeout: 3)
+            guard generation == token, scope(allowLegacy: !privacy) == expected, expected.matches(status),
+                  target?.matchesIdentity(status) == true else {
+                throw ViewerError("Cannot verify the active session. Transfer canceled.")
+            }
+            if privacy {
+                guard status.sameDevice == false, let url = status.url,
+                      let endpoint = try? Endpoint(url), endpoint == target?.tail
+                else { throw ViewerError("Cannot verify this session over HTTPS. Transfer canceled.") }
             }
             try Task.checkCancellation()
-            return transfer
+            return (transfer, status)
         }
         let clipboard = linked?.owner?.receiver?.clipboard ??
-            ClipboardSync(read: { try await verify(false).clipboardText() },
-                          write: { try await verify(false).setClipboardText($0) })
+            ClipboardSync(read: { try await verify().api.clipboardText() },
+                          write: { try await verify().api.setClipboardText($0) })
         if linked == nil {
-            if options.richPaste { clipboard.writeFormatted = { try await verify(false).formattedPaste($0, html: $1) } }
+            if options.richPaste { clipboard.writeFormatted = { try await verify().api.formattedPaste($0, html: $1) } }
             if options.fileTransfers, let transfer {
                 clipboard.transfers = FileTransfers(api: transfer, computer: target?.name ?? "remote computer",
-                    verify: { _ = try await verify(true) }, sessionID: { [weak self] in self?.streamID })
+                    verifiedHost: { try await verify().host }, sessionID: { [weak self] in self?.streamID })
             }
             readout.transferRoute = transfer == nil ? "Blocked · HTTPS required" :
                 transfer?.isLAN == true ? "LAN · HTTP" : "Tailscale · HTTPS"
@@ -747,14 +773,16 @@ struct StreamStartup {
         // Never let a stale approval replace a viewer that arrived meanwhile.
         let latest = try await api.status(timeout: 4)
         guard generation == token, !Task.isCancelled else { throw CancellationError() }
-        guard !latest.invalidOwnership, latest.sameDevice != true, latest.deviceId == verifiedIdentity,
+        guard !latest.invalidOwnership, target?.matchesIdentity(latest) == true,
+              latest.deviceId == verifiedIdentity, latest.sessions != nil || legacySessionList,
               latest.displays.contains(where: { $0.id == display }) else { throw Signaling.Refusal.conflict }
         legacySessionList = latest.sessions == nil
         if latest.sessionLocked == true { throw Signaling.Refusal.locked }
         if latest.screenRecording == false || latest.accessibility == false { throw Signaling.Refusal.permission }
         if let linked {
-            guard let primary = linked.owner?.streamID,
-                  latest.sessions?.contains(where: { $0.id == primary }) == true else { throw Signaling.Refusal.conflict }
+            guard let primary = linked.owner?.streamID, let sessions = latest.sessions else { throw Signaling.Refusal.conflict }
+            let members = Set(sessions.map(\.id))
+            guard members.contains(primary), members.isSubset(of: linked.streamIDs) else { throw Signaling.Refusal.conflict }
         } else if let sessions = latest.sessions {
             let current = Set(sessions.map(\.id))
             guard current.isSubset(of: acceptedViewers) else { throw Signaling.Refusal.conflict }
@@ -781,6 +809,7 @@ struct StreamStartup {
             let current = try await api.status()
             guard generation == token, !Task.isCancelled, current.sameDevice == false, current.deviceId == verifiedIdentity,
                   current.sessions?.isEmpty == true, current.sessionLocked != true,
+                  target?.matchesIdentity(current) == true, current.screenRecording != false, current.accessibility != false,
                   current.displays.contains(where: { $0.id == display }) else { throw Signaling.Refusal.conflict }
             offer.switchDirection = true
             mayAsk = false
@@ -959,7 +988,8 @@ struct StreamStartup {
             guard let self, generation == token else { return }
             defer { if generation == token { readout.preparing = false } }
             do {
-                let applied = try await api.setPhysical(row, to: mode, session: id)
+                guard let expected = scope() else { throw Signaling.Refusal.conflict }
+                let applied = try await api.setPhysical(row, to: mode, session: id, scope: expected)
                 guard generation == token else { return }
                 readout.displays = readout.displays.map { $0.id == applied.id ? applied : $0 }
                 barrier = DisplayBarrier(count: rtc.meter.snapshot.count, display: applied, limit: videoLimit)
@@ -1260,7 +1290,7 @@ struct StreamStartup {
                         let status = try? await api.liveStatus()
                         guard generation == token, receiver === rtc else { return }
                         guard barrier?.count == waiting.count else { continue }
-                        if let status { waiting.verify(status, session: id) }
+                        if let status, scope()?.matches(status) == true { waiting.verify(status, session: id) }
                     }
                     if waiting.ready(count: count, size: size, now: now) {
                         barrier = nil
@@ -1313,7 +1343,8 @@ struct StreamStartup {
                                 guard let self, generation == token else { return }
                                 Task {
                                     do {
-                                        try await relay.wake(peer)
+                                        guard self.generation == token, let expected = self.scope() else { return }
+                                        try await relay.wake(peer, scope: expected)
                                         if self.generation == token { self.surface?.showNotice("Wake request sent.") }
                                     } catch {
                                         if self.generation == token { self.surface?.showNotice("Could not send a wake request.") }
@@ -1325,19 +1356,25 @@ struct StreamStartup {
                             guard let receiver = self?.receiver else { return }
                             let status = try? await api.liveStatus()
                             guard let self, generation == token, self.receiver === receiver else { return }
-                            if let status {
-                                refreshDisplays(status)
-                                readout.serverUpdate = status.update
+                            guard let status, let expected = scope(allowLegacy: true), expected.matches(status) else {
+                                readout.encoderStats = nil
+                                readout.wakePeers = []
+                                readout.serverFPS = nil
+                                return
                             }
-                            if readout.diagnosticsVisible {
-                                let details = try? await api.encoderStats(id)
-                                guard generation == token, self.receiver === receiver, !Task.isCancelled else { return }
-                                readout.encoderStats = details
-                                let source = api.isLAN ? try? await relay?.status(timeout: 3) : status
-                                guard generation == token, !Task.isCancelled else { return }
-                                readout.wakePeers = source?.wakeablePeers?.peers ?? []
-                            }
-                            readout.serverFPS = status?.sessions?.first { $0.id == id }?.fps
+                            refreshDisplays(status)
+                            readout.serverUpdate = status.update
+                            readout.serverFPS = status.sessions?.first { $0.id == id }?.fps
+                            guard readout.diagnosticsVisible else { return }
+                            let details = try? await api.encoderStats(id)
+                            guard generation == token, self.receiver === receiver, !Task.isCancelled,
+                                  scope(allowLegacy: true) == expected else { return }
+                            readout.encoderStats = details
+                            let source = api.isLAN ? try? await relay?.status(timeout: 3) : status
+                            guard generation == token, self.receiver === receiver, !Task.isCancelled else { return }
+                            if let source, scope()?.matches(source) == true {
+                                readout.wakePeers = source.wakeablePeers?.peers ?? []
+                            } else { readout.wakePeers = [] }
                         }
                         if let linked {
                             linked.ready(self)
@@ -1415,7 +1452,7 @@ struct StreamStartup {
                         let status = try? await api.liveStatus()
                         try Task.checkCancellation()
                         nextHealth = now + .seconds(3)
-                        if let status { refreshDisplays(status) }
+                        if let status, scope(allowLegacy: true)?.matches(status) == true { refreshDisplays(status) }
                         silentLoss = health.check(status, session: id) && rtc.meter.snapshot.count == frameCount
                     }
                     if now - lastFrame > .seconds(3), receiving || unavailable != nil || readout.stalled || silentLoss {
@@ -1476,7 +1513,7 @@ struct StreamStartup {
         let safe = visible && phase == .live && group == nil && linked == nil &&
             row.kind == .physical && matcher?.allowsColorReconnect == true &&
             !readout.inputBlocked && !readout.toolbarBusy && readout.benchmarkStart == nil &&
-            surface.visibleForPlayback && !surface.busy && (surface.stage?.capture.state ?? .off) == .off &&
+            surface.visibleForPlayback && !surface.busyForAdaptation && (surface.stage?.capture.state ?? .off) == .off &&
             !playback.ready && !playback.checking && !playback.settings.grab && !colorFallback &&
             (lastColorReconnect.map { now - $0 > .seconds(15) } ?? true)
         let note = colorFallback && wanted ? "HDR unavailable. Using SDR for this connection." :
@@ -1484,13 +1521,11 @@ struct StreamStartup {
         if readout.colorNote != note { readout.colorNote = note }
         guard colorTransition.ready(display: row.id, wanted: wanted, requested: readout.requestedHDR,
                                     safe: safe, now: now) else { return false }
-        let overrides = temporaryMonitors
         let start = DisplayStart(display: row.id, layout: .single, preserveAutomatic: readout.manual == nil)
         resumeFullScreen = surface.window is DisplayWindow
         connect(target, tailscaleOnly: secureOnly, recovering: true, start: start, encrypted: requireHTTPS)
         colorDestination = screen
         lastColorReconnect = now
-        temporaryMonitors = overrides
         return true
     }
 

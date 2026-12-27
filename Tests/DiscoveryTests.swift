@@ -157,7 +157,19 @@ func checkDiscovery() async throws {
     known.deviceId = key
     var replacement = try JSONDecoder().decode(Host.self, from: config)
     replacement.deviceId = "other-computer-id"
-    guard known.verified(with: replacement, networks: networks) == nil,
+    let missing = try JSONDecoder().decode(Host.self, from: config)
+    var recognized = missing
+    recognized.deviceId = key
+    let saved = known.destination(networks: networks)
+    let availability = await known.availability(networks: networks, status: { _ in missing }, listening: { _ in .confirmed })
+    guard availability == .offline, original.destination().matchesIdentity(missing),
+          !saved.matchesIdentity(missing), !saved.matchesIdentity(replacement), saved.matchesIdentity(recognized),
+          known.verified(with: missing, networks: networks) == nil,
+          known.edited(name: "Renamed", address: known.address, local: nil).deviceId == key,
+          both.identityForSave(at: known.address) == nil,
+          verified.first?.identityForSave(at: known.address) == key,
+          verified.first?.identityForSave(at: other.url.absoluteString) == nil,
+          known.verified(with: replacement, networks: networks) == nil,
           known.edited(name: "Studio", address: other.url.absoluteString, local: nil).deviceId == nil
     else { throw ViewerError("Identity survived a computer replacement") }
     print("Dual Bonjour, verified device identity, offline Tailscale and legacy routes passed")

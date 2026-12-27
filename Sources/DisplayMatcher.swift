@@ -92,6 +92,8 @@ struct DisplayBarrier {
 @MainActor final class DisplayMatcher {
     private let api: DisplayAPI
     private let session: String
+    private let deviceID: String?
+    private let legacy: Bool
     private var original: String
     private var switched = false
     private var change: (applied: Host.Display, created: Bool)?
@@ -139,6 +141,9 @@ struct DisplayBarrier {
 
     private func status() async throws -> Host {
         let host = try await api.status()
+        guard host.deviceId == deviceID, !host.invalidOwnership, host.sameDevice != true,
+              host.sessionLocked != true, host.sessions?.contains(where: { $0.id == session }) ?? legacy
+        else { throw ViewerError("Cannot verify this session. Reconnect before changing displays.") }
         displays = host.displays
         onDisplays?(displays)
         return host
@@ -158,7 +163,9 @@ struct DisplayBarrier {
     var onSelection: ((String) -> Void)?
     var onError: ((String) -> Void)?
 
-    init(api: DisplayAPI, session: String, original: String) {
+    init(api: DisplayAPI, session: String, original: String, deviceID: String? = nil, legacy: Bool = false) {
+        self.deviceID = deviceID
+        self.legacy = legacy
         self.api = api
         self.session = session
         self.original = original
@@ -532,6 +539,8 @@ struct DisplayBarrier {
 
     private func restore() async throws {
         if switched {
+            // Also validate the error-recovery path before sending a selection.
+            _ = try await status()
             try await select(original)
             switched = false
         }
@@ -585,9 +594,8 @@ struct DisplayBarrier {
         if change.created {
             displays.removeAll { $0.id == "virtual" }
             onDisplays?(displays)
-        } else if let fresh = try? await api.status() {
-            displays = fresh.displays
-            onDisplays?(displays)
+        } else {
+            _ = try? await status()
         }
         clearOwnership()
     }

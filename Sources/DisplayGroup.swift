@@ -109,6 +109,10 @@ struct DisplayCanvas {
     private var startup: Task<Void, Never>?
     private var screens = [Host.Display]()
     private var panes = [DisplayPane]()
+    var streamIDs: Set<String> {
+        guard open, let primary = owner?.streamID else { return [] }
+        return Set([primary] + panes.compactMap { $0.session.streamID })
+    }
     var virtualSession: Session? {
         guard open, presented, extensionTarget != nil, recovering.isEmpty,
               panes.count == 1, let pane = panes.first, pane.id == "virtual",
@@ -144,9 +148,9 @@ struct DisplayCanvas {
     func evaluateQuality() {
         guard adjusting == nil, presented, open, let owner, !owner.readout.preparing, owner.options.screens.adaptive == true,
               owner.options.screens.nativeStreams != true, recovering.isEmpty,
-              let root = owner.surface, !root.busy, !owner.readout.inputBlocked,
+              let root = owner.surface, !root.busyForAdaptation, !owner.readout.inputBlocked,
               !owner.playback.settings.grab, !owner.playback.checking,
-              panes.allSatisfy({ !$0.desktop.busy && !$0.session.readout.inputBlocked }) else {
+              panes.allSatisfy({ !$0.desktop.busyForAdaptation && !$0.session.readout.inputBlocked }) else {
             quality.removeAll()
             return
         }
@@ -175,7 +179,7 @@ struct DisplayCanvas {
             // A legacy reconnect can lose a held button or audio lease. Check
             // again because input may have started while awaiting the reply.
             guard applied == .unsupported, !owner.readout.preparing, !owner.playback.settings.grab, !owner.playback.checking,
-                  owner.surface?.busy == false, !pane.desktop.busy, !pane.session.readout.inputBlocked else {
+                  owner.surface?.busyForAdaptation == false, !pane.desktop.busyForAdaptation, !pane.session.readout.inputBlocked else {
                 if low { reduced.insert(pane.id) } else { reduced.remove(pane.id) }
                 return
             }
@@ -219,9 +223,7 @@ struct DisplayCanvas {
                 guard let status = try? await signaling.status(timeout: 2) else { continue }
                 guard open, !Task.isCancelled, panes.contains(where: { $0 === pane }) else { return }
                 guard status.displays.contains(where: { $0.id == id && $0.kind == expected.kind }) else { break }
-                let known = Set([primary] + panes.compactMap { $0.session.streamID })
-                guard let sessions = status.sessions, sessions.contains(where: { $0.id == primary }),
-                      sessions.allSatisfy({ known.contains($0.id) }) else { continue }
+                guard owner.streamID == primary, owner.scope()?.matches(status) == true else { continue }
                 pane.session.openLinked(self, display: id, owner: owner, api: signaling)
                 return
             }
@@ -343,7 +345,7 @@ struct DisplayCanvas {
                 } else {
                     let host = try await api.status(timeout: 4)
                     guard open else { return }
-                    guard host.sessions?.count == 1, host.sessions?.first?.id == primary,
+                    guard owner.scope()?.matches(host) == true, host.sessions?.count == 1, host.sessions?.first?.id == primary,
                           Self.anchor(in: host.displays, active: anchor) == anchor else {
                         throw ViewerError("Check the remote displays and close other sessions before trying again.")
                     }

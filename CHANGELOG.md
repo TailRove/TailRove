@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Keep verified device IDs when saving a discovered Mac, editing a LAN override or reconnecting. Stop if a known identity disappears or changes. Older hosts that never provided an ID remain supported.
+- Recheck the active viewer group before clipboard transfers, file transfers, wake requests and display changes. Leave virtual displays alone if a host locks or changes identity.
+- Preserve temporary monitor settings across automatic reconnects. Delay automatic video adjustments during a remote copy without blocking keyboard shortcuts.
+- Reject incomplete physical display geometry and invalid session IDs. Handle extreme capture dimensions safely.
+- Clear stale update offers when checking again. Explain the manual installation path when GitHub redirects an update check.
+
 ## [1.9.0](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.0) · Smarter discovery, automatic HDR and native pen input
 
 - Detect both advertised routes on TailRemote Server 2.5.1. Confirm LAN listeners against HTTPS, recognize previously saved device IDs and warn when an address changes identity. Older servers keep their address-based checks.

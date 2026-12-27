@@ -33,6 +33,15 @@ private enum TransferFixture {
             } else if request.hasPrefix("POST /api/clipboard") {
                 status = 200
                 body = #"{"pending":true}"#
+            } else if request.hasPrefix("GET /api/status ") {
+                status = 200
+                body = #"{"deviceId":"abcdefghijklmnop","displays":[{"id":"panel","width":1600,"height":900,"pixelWidth":2400,"pixelHeight":1350,"isVirtual":false,"canRestore":true},{"id":"missing","isVirtual":false,"canRestore":true}],"sessions":[{"id":"viewer"}]}"#
+            } else if request.hasPrefix("POST /api/displays/panel/mode ") {
+                status = 200
+                body = #"{"id":"panel","width":1440,"height":900,"pixelWidth":2880,"pixelHeight":1800,"isVirtual":false}"#
+            } else if request.hasPrefix("POST /api/displays/missing/mode ") {
+                status = 200
+                body = #"{"id":"missing","isVirtual":false}"#
             } else if request.hasPrefix("GET /api/peers?refresh=1 ") {
                 status = 200
                 body = #"[{"url":"test","id":"peer1","name":"Example","available":false,"canWake":true}]"#
@@ -61,6 +70,16 @@ private enum TransferFixture {
     for _ in 0..<100 where (server.port?.rawValue ?? 0) == 0 { try await Task.sleep(for: .milliseconds(20)) }
     guard let port = server.port, port.rawValue > 0 else { throw ViewerError("Local test listener unavailable") }
     let api = SignalingClient(loopback: port.rawValue)
+    let host = try await api.status()
+    let scope = ViewerScope(deviceID: host.deviceId, sessions: ["viewer"])
+    let replaced = ViewerScope(deviceID: "other-computer-id", sessions: ["viewer"])
+    guard let panel = host.displays.first, let missing = host.displays.last,
+          (try? await api.setPhysical(panel, to: nil, session: "viewer", scope: replaced)) == nil,
+          (try? await api.setPhysical(missing, to: nil, session: "viewer", scope: scope)) == nil,
+          try await api.setPhysical(panel, to: nil, session: "viewer", scope: scope).pixelWidth == 2880 else {
+        throw ViewerError("Physical display ownership or scaled mode verification failed")
+    }
+    print("HTTP identity, incomplete physical geometry and scaled mode restoration passed")
     let fm = FileManager.default
     let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("viewer-http-" + UUID().uuidString)
     try fm.createDirectory(at: root, withIntermediateDirectories: false)

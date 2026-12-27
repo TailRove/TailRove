@@ -25,7 +25,8 @@ enum ClipboardImage {
 @MainActor final class FileTransfers {
     private let api: Signaling
     private let computer: String
-    private let verify: @MainActor () async throws -> Void
+    private let verifiedHost: @MainActor () async throws -> Host
+    private func verify() async throws { _ = try await verifiedHost() }
     private let sessionID: @MainActor () -> String?
     private var lostFocus = false
     @objc private func applicationResigned() { lostFocus = true }
@@ -38,10 +39,10 @@ enum ClipboardImage {
     private weak var sheet: NSWindow?
     private weak var progress: NSProgressIndicator?
     var busy: Bool { job != nil }
-    init(api: Signaling, computer: String, verify: @escaping @MainActor () async throws -> Void,
+    init(api: Signaling, computer: String, verifiedHost: @escaping @MainActor () async throws -> Host,
          sessionID: @escaping @MainActor () -> String?) {
         self.sessionID = sessionID
-        self.verify = verify
+        self.verifiedHost = verifiedHost
         self.api = api
         self.computer = computer
     }
@@ -225,10 +226,8 @@ enum ClipboardImage {
                 if !item.relative.contains("/") { paths.append(path) }
             }
             if place.validApp, let drop {
-                try await verify()
-                // The host falls back to its main display for an unknown ID.
-                // Verify the live session and screen before probing again.
-                let status = try await api.status(timeout: 3)
+                // Use the same verified snapshot for ownership and display presence.
+                let status = try await verifiedHost()
                 guard let expected, sessionID() == expected,
                       status.sessions?.contains(where: { $0.id == expected }) == true else {
                     throw ViewerError("Cannot verify the session. Files staged without pasting.")

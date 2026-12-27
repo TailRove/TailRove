@@ -7,6 +7,8 @@ import SwiftUI
     var other = [Host.Display]()
     var virtual: Host.Display?
     var previous: Host.Display?
+    var deviceID: String?
+    var locked = false
     var shared = false
     var roundSize = false
     var failSwitch = false
@@ -14,8 +16,8 @@ import SwiftUI
     var calls = [String]()
 
     func status() async throws -> Host {
-        Host(platform: "macos", sessions: shared ? [.init(id: "viewer"), .init(id: "other")] : [.init(id: "viewer")],
-             sameDevice: false, screenRecording: true, accessibility: true,
+        Host(deviceId: deviceID, platform: "macos", sessions: shared ? [.init(id: "viewer"), .init(id: "other")] : [.init(id: "viewer")],
+             sessionLocked: locked, sameDevice: false, screenRecording: true, accessibility: true,
              displays: [primary] + other + [virtual].compactMap { $0 })
     }
 
@@ -58,6 +60,20 @@ import SwiftUI
     let builtIn = try ScreenMode(size: CGSize(width: 1728, height: 1117), scale: 2)
     let external = try ScreenMode(size: CGSize(width: 1478, height: 1155), scale: 2)
     let standard = try ScreenMode(size: CGSize(width: 1920, height: 1080), scale: 1)
+    for changed in [nil, "replacement-device", "original-device-id"] {
+        let guarded = DisplayHost()
+        guarded.deviceID = "original-device-id"
+        let display = DisplayMatcher(api: guarded, session: "viewer", original: "panel", deviceID: guarded.deviceID)
+        try await display.addVirtual(standard, beside: "panel")
+        guarded.calls.removeAll()
+        guarded.locked = changed == guarded.deviceID
+        guarded.deviceID = changed
+        await display.finish()
+        guard guarded.calls.isEmpty, guarded.virtual != nil, display.deferred else {
+            throw ViewerError("Cleanup modified a locked or replaced device")
+        }
+    }
+    print("Locked, missing and replaced device cleanup checks passed")
     let payload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(external)) as? [String: Any]
     guard payload?["width"] as? Int == 1478, payload?["height"] as? Int == 1155,
           payload?["hiDPI"] as? Bool == true, !standard.hiDPI,

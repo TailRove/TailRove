@@ -91,12 +91,13 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         try await Task.sleep(for: .milliseconds(80))
         guard board.string(forType: .string) == "original" else { throw ViewerError("Unsolicited clipboard write") }
         command(8)
+        guard desktop.busyForAdaptation, !desktop.busy, sync.awaitingCopy else { throw ViewerError("Copy interrupted by automatic resize") }
         try server.send(Data([18, 0, 255, 0, 0, 0, 65]))
         try server.send(frame)
         for _ in 0..<100 where board.string(forType: .string) != remote {
             try await Task.sleep(for: .milliseconds(10))
         }
-        guard board.string(forType: .string) == remote else { throw ViewerError("Remote Unicode copy failed") }
+        guard !desktop.busyForAdaptation, !sync.awaitingCopy, board.string(forType: .string) == remote else { throw ViewerError("Remote Unicode copy failed") }
         command(9)
         try await Task.sleep(for: .milliseconds(100))
         guard uploads.isEmpty else { throw ViewerError("Remote copy echoed back to host") }

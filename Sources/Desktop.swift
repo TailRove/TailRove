@@ -71,7 +71,11 @@ final class DesktopView: NSView {
     private weak var pinchTarget: DesktopView?
     private var pinchPoint = Point(x: 0, y: 0)
     private var buttons = Set<UInt8>()
-    var busy: Bool { penPoint != nil || pinchTarget != nil || receiver?.clipboard?.transfers?.busy == true || paste != nil || !buttons.isEmpty || crossing || !keys.isEmpty }
+    var busy: Bool {
+        penPoint != nil || pinchTarget != nil || receiver?.clipboard?.transfers?.busy == true ||
+            paste != nil || !buttons.isEmpty || crossing || !keys.isEmpty
+    }
+    var busyForAdaptation: Bool { busy || receiver?.clipboard?.awaitingCopy == true }
     private var pointerArea: NSTrackingArea?
     private var last = Point(x: 0, y: 0)
     private var sequence: UInt32 = 0

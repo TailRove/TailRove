@@ -333,6 +333,16 @@ private actor ProbeCount {
 }
 
 private func checkReleaseFeed() throws {
+    for status in [301, 302, 307, 308] {
+        do {
+            _ = try GitHubRelease.checkedFeed(Data(), status: status, current: "1.9.0")
+            throw ViewerError("Unexpected redirect accepted")
+        } catch let error as ViewerError where error.message.contains("tailrove.com") { }
+    }
+    let huge = CGSize(width: CGFloat(Int.max), height: 1080)
+    guard MonitorOptions().captureEdge(pixels: huge, viewport: .zero, actual: true) == nil else {
+        throw ViewerError("Invalid capture size accepted")
+    }
     let base = URL(fileURLWithPath: "/Applications", isDirectory: true)
     let user = URL(fileURLWithPath: "/Users/test/Applications", isDirectory: true)
     for folder in [base, user] {

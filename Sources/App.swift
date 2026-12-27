@@ -242,7 +242,7 @@ struct ViewerWindow: View {
         .sheet(item: $saving) { device in
             Editor(name: device.name, address: device.tail?.url.absoluteString ?? "",
                    local: device.tail == nil ? device.direct?.url.absoluteString ?? "" : "", editing: false) { label, link, local in
-                try saveComputer(label, link, local, original: nil)
+                try saveComputer(label, link, local, original: nil, discovery: device)
                 saving = nil
             }
         }
@@ -538,14 +538,15 @@ struct ViewerWindow: View {
         }
     }
 
-    private func saveComputer(_ label: String, _ link: String, _ local: String?, original: Computer?) throws {
+    private func saveComputer(_ label: String, _ link: String, _ local: String?, original: Computer?, discovery: FoundComputer? = nil) throws {
         guard var list = Computer.library(UserDefaults.standard.data(forKey: "computers") ?? Data()) else {
             throw ViewerError("The computer library is unavailable.")
         }
         if let original { try ComputerLibrary.validate(original, in: list) }
         let id = try original?.id ?? ComputerLibrary.reserveID(list)
         let base = original ?? Computer(id: id, name: label, address: link)
-        let computer = base.edited(name: label, address: link, local: local)
+        var computer = base.edited(name: label, address: link, local: local)
+        if let discovery { computer.deviceId = discovery.identityForSave(at: link) }
         if original == nil, let existing = list.first(where: { $0.sameEntry(as: computer) }) {
             choose(existing)
             return

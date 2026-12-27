@@ -51,6 +51,7 @@ import SwiftUI
     func check() {
         guard Self.publicChannel, !busy, !pending else { return }
         busy = true
+        offer = nil
         message = "Checking GitHub…"
         operation = Task {
             defer { busy = false; operation = nil }

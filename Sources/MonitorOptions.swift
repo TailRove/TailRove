@@ -65,7 +65,8 @@ struct MonitorOptions: Codable, Equatable {
 
     // The cap follows the aspect ratio of the host. A 1:1 view needs native pixels.
     func captureEdge(pixels: CGSize, viewport: CGSize, actual: Bool) -> Int? {
-        guard pixels.width > 0, pixels.height > 0 else { return nil }
+        guard pixels.width > 0, pixels.height > 0, max(pixels.width, pixels.height) < CGFloat(Int.max),
+              pixels.width.isFinite, pixels.height.isFinite else { return nil }
         let long = max(pixels.width, pixels.height), short = min(pixels.width, pixels.height)
         var scale: CGFloat = 1
         if profile == .economy { scale = min(1, 1920 / long, 1080 / short) }

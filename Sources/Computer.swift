@@ -92,7 +92,7 @@ struct Computer: Codable, Identifiable, Equatable {
         var copy = self
         copy.name = name
         if address != self.address || local != lanAddress {
-            copy.deviceId = nil
+            if address != self.address || tail == nil { copy.deviceId = nil }
             copy.address = address
             copy.lanAddress = local
             copy.manualLAN = local != nil
@@ -104,7 +104,7 @@ struct Computer: Codable, Identifiable, Equatable {
     // Only HTTPS status may introduce a new destination for a Tailscale-bound secret.
     func verified(with host: Host, networks: [LocalSubnet] = LocalSubnet.current) -> (Self, LANAddress)? {
         guard let tail else { return nil }
-        if let deviceId, let current = host.deviceId, deviceId != current { return nil }
+        if let deviceId, deviceId != host.deviceId { return nil }
         if let url = host.url, !url.isEmpty, (try? Endpoint(url)) != tail { return nil }
         guard let lan = LANAddress.preferred(for: host, matching: manualLAN == true ? lanAddress : nil,
                                              networks: networks) else { return nil }
@@ -168,7 +168,7 @@ struct Computer: Codable, Identifiable, Equatable {
 
         if let tail, let host = await status(tail) {
             guard host.sameDevice != true else { return .offline }
-            if let deviceId, let current = host.deviceId, current != deviceId { return .offline }
+            if let deviceId, host.deviceId != deviceId { return .offline }
             if let url = host.url, !url.isEmpty, (try? Endpoint(url)) != tail { return .offline }
             guard let (_, lan) = verified(with: host, networks: networks),
                   await responds(lan) != .unavailable else { return .tail }

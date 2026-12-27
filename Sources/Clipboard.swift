@@ -16,6 +16,7 @@ import AppKit
         let id = UUID()
     }
     private var pendingCopy: CopyIntent?
+    var awaitingCopy: Bool { pendingCopy != nil }
     private var fetch: Task<Void, Never>?
     private var expiry: Task<Void, Never>?
     var transfers: FileTransfers?

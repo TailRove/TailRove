@@ -129,6 +129,20 @@ struct FoundComputer: Identifiable, Equatable {
     var deviceId: String?
     var confirmedIdentity = false
     var id: String { tail?.url.absoluteString ?? direct?.url.absoluteString ?? "" }
+    var expectedDeviceID: String? { profile?.deviceId ?? (confirmedIdentity ? deviceId : nil) }
+
+    func matchesIdentity(_ host: Host) -> Bool {
+        guard host.sameDevice != true,
+              expectedDeviceID == nil || host.deviceId == expectedDeviceID else { return false }
+        if let tail, let url = host.url, !url.isEmpty { return (try? Endpoint(url)) == tail }
+        return true
+    }
+
+    func identityForSave(at address: String) -> String? {
+        guard confirmedIdentity, let tail, (try? Endpoint(address)) == tail else { return nil }
+        return deviceId
+    }
+
     var route: String {
         if nearby && tail != nil { return "LAN + Tailscale" }
         return nearby ? "LAN" : "Tailscale"

@@ -72,6 +72,11 @@
         <p>The separate TailRemote Server sends the selected desktop and, when active, system audio to your viewer. Anyone who can see or hear the viewer may see notifications or hear private conversations playing on the Mac. The viewer uses WebRTC to display the stream and send controls such as keystrokes, pointer movements and gestures.</p>
         <p>TailRove does not record the session for the developer or include advertising or analytics SDKs. The remote Mac and its apps can retain what you type, open or save. Disconnect to end a session. Hiding the viewer can leave the session active.</p>
         <p>Optional companion features use an approved viewer connection over Tailscale. Depending on permissions, they can share display positions, move windows or mute the remote output. For window restoration, the Mac companion keeps window references and positions in memory. Quit the companion to clear that memory.</p>
+        <h3 id="previews">Display and desktop previews on Mac</h3>
+        <p>When you open the Displays grid, TailRove makes small previews from video already reaching your Mac. It starts no extra streams and writes no thumbnail files. Closing the grid stops sampling. The viewer can keep the last confirmed view of each visited desktop in memory until you disconnect, the desktop order changes or TailRove loses confirmation.</p>
+        <p>On the remote Mac, <strong>Settings → Access → Share desktop order and active Space</strong> lets the approved viewer read desktop positions and the active selection over Tailscale. This setting sends no screenshots or window names.</p>
+        <p><strong>Share inactive desktop previews</strong> is a separate opt-in. It also requires Screen Recording permission for TailRove on the remote Mac. Images can show private content on desktops you have not visited. During a verified session, the open grid can request up to four small JPEG images per second for the selected display. They travel over Tailscale even when video uses LAN.</p>
+        <p>These remote images stay in memory. Closing the grid stops requests and discards them. A pending request may finish. To stop sharing images, turn off <strong>Share inactive desktop previews</strong> for the approved viewer on the remote Mac. You can keep the <a href="/#desktop-shortcuts">numbered desktop shortcuts</a>.</p>
       </section>
       <section id="network" aria-labelledby="network-title">
         <h2 id="network-title">How connections work</h2>
@@ -94,7 +99,7 @@
         <h3>iPhone and iPad</h3>
         <p>If you save a LAN passcode, TailRove stores it in this device’s Keychain without Keychain sync. It is accessible while the device is unlocked. Use <strong>Forget LAN passcode</strong> on the saved computer to remove the credential. Choose <strong>Forget</strong> to remove the entry and its associated pairing. Do this before deleting the app.</p>
         <h3>Revoke access</h3>
-        <p>Disconnect, then revoke Local Network or Accessibility permissions in your device’s privacy settings as applicable. Review companion permissions under <strong>Settings → Access</strong> on the remote Mac. If someone else obtained a pairing link, change the passcode on the host and review Tailscale access.</p>
+        <p>Disconnect, then revoke Local Network, Accessibility or Screen Recording permissions in your device’s privacy settings as applicable. Review companion permissions under <strong>Settings → Access</strong> on the remote Mac. If someone else obtained a pairing link, change the passcode on the host and review Tailscale access.</p>
       </section>
       <section id="download-statistics" aria-labelledby="exclude-downloads">
         <h2 id="exclude-downloads">Download counts</h2>

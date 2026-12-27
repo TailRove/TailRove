@@ -13,7 +13,7 @@ Install the viewer only on the Mac the user selected. Do not change the remote M
 - Check /Applications and ~/Applications for TailRove.app and TailRemote Client.app. Check the installed version and signing identity before choosing an update path. Leave active sessions alone. Never run the two copies together.
 - An existing public TailRove 1.8.0 or later may still have the old filename. If it is already current, report that and stop. Otherwise use **TailRove → Check for Updates…**. After the first launch of 1.9.4 or later, check for TailRove.app in the same folder. Verify the updated version and identity. The viewer may retain the old filename if the new name is occupied or a safe rename is unavailable. Leave any other copy alone.
 - For TailRemote Client 1.7.2 or earlier, follow the [manual migration](https://tailrove.com/#migration). Quit the old viewer including its menu bar item when idle. Install the verified TailRove.app in the same Applications directory. Preserve the older copy, saved computers, pairing files and settings. Verify the new copy before the user retires the old one.
-- Keep development builds and user settings intact. If a development build occupies /Applications, use ~/Applications for the public build. Never overwrite a conflicting app.
+- TailRove Dev.app is a separate development build, not the public viewer. Keep development builds and user settings intact. If a development build occupies /Applications, use ~/Applications for the public build. Never overwrite a conflicting app.
 
 ## Get the stable release
 
@@ -22,7 +22,7 @@ Use [the latest GitHub release](https://github.com/mriverodorta/TailRove/release
 - `TailRove-X.Y.Z-arm64-notarized.dmg`
 - `TailRove-X.Y.Z-arm64-notarized.dmg.sha256`
 
-For v1.9.4, require `TailRove-1.9.4-arm64-notarized.dmg` to be exactly 10,225,890 bytes with SHA-256 `6b817f3ae8c886fa23dd9bbceeeedaded8b1df422f1526a2e8c2148257ca819f`.
+For v1.10.0, require `TailRove-1.10.0-arm64-notarized.dmg` to be exactly 10,346,260 bytes with SHA-256 `7edc8343340566a0b4a90486bfe5b99ff8f7951f16ed9c4ff4ee668cebe3877f`.
 
 Ignore the disk image without the -notarized suffix. It serves the in-app updater on public TailRove 1.8.0 through 1.9.1. Verify the size and digest against release metadata.
 
@@ -45,4 +45,4 @@ Stop on any unexpected name, version, signature, digest or verification failure.
 1. Copy the verified app with Finder or `ditto` to an unused destination in /Applications or ~/Applications. Do not use sudo. Verify the installed bundle again, including its signature, signer and version.
 2. On success or failure, eject only the volume you mounted with `diskutil eject "$mount"`. Confirm detachment before removing your temporary directory. Keep any pre-existing apps and data.
 3. Verify Gatekeeper accepts both the image and the app as Notarized Developer ID. Use `spctl --assess --type open --context context:primary-signature -vv "$dmg"` and `spctl --assess --type execute -vv "$app"` with the verified paths. Open only the verified installed viewer. Never disable Gatekeeper, remove quarantine or change trust settings. Stop on any warning.
-4. Report the installed path, version, verification result and any pending approval. Confirm launch only if observed. Point to [connection instructions](https://tailrove.com/#remote-setup). Leave permissions, pairing and transfer settings to the user unless separately requested. Installation does not authorize taking over a session, reversing control or creating a virtual display. Never ask for passwords, passcodes or pairing links in chat.
+4. Report the installed path, version, verification result and any pending approval. Confirm launch only if observed. Point to [connection instructions](https://tailrove.com/#remote-setup). Leave permissions, pairing and transfer settings to the user unless separately requested. Installation does not authorize taking over a session, reversing control or creating a virtual display. Leave desktop order sharing and inactive desktop previews off unless separately requested. Do not change existing permissions. Viewing a display preview needs no extra Screen Recording permission. [Inactive desktop capture](https://tailrove.com/privacy/#previews) requires separate consent and Screen Recording for TailRove on the remote Mac. Never ask for passwords, passcodes or pairing links in chat.

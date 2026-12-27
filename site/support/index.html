@@ -78,6 +78,10 @@
         <p>Use an Apple silicon Mac running macOS 14 or later. <a href="/#install">Verify and install the Mac app</a> before opening it. For TailRemote Client 1.7.2 or earlier, follow the <a href="/#migration">manual upgrade steps</a>.</p>
         <p>Choose <strong>Quick Connect</strong> and enter the server’s HTTPS address. Or allow Local Network access and double-click the Mac in Discover. Use <strong>Options → Use Tailscale Only</strong> to skip a saved LAN pairing.</p>
         <p>To send Mac shortcuts to the remote computer, use the keyboard button in the viewer. Grant TailRove Accessibility access on the viewing Mac if prompted. Press Control-Option-Shift-G to release capture if you use the default shortcut.</p>
+        <h3>Why does a preview show only a number?</h3>
+        <p>Open <a href="/#display-previews">Displays</a>. In Single, only one display has live video. Choose Combined or Separate Windows to preview multiple active streams. Low Power Mode and dropped frames slow preview updates.</p>
+        <p>For <a href="/#desktop-shortcuts">numbered desktops</a>, update TailRove on both Macs. Check Tailscale and enable <strong>Share desktop order and active Space</strong> for the approved viewer under <strong>Settings → Access</strong> on the remote Mac. The selected screen needs at least two confirmed desktops. Full-screen apps do not count.</p>
+        <p>Unvisited desktops normally show only numbers. <a href="/#desktop-previews">Inactive previews</a> require a separate opt-in and Screen Recording access for TailRove on the remote Mac. The server’s permission does not cover TailRove. If capture is unavailable, you can still use the numbers.</p>
         <p><a href="/#tutorials">Browse the Mac tutorials</a> for displays, clipboard sharing, files and sound.</p>
       </section>
       <section id="mobile" aria-labelledby="mobile-title">
@@ -94,7 +98,7 @@
       <section id="troubleshooting" aria-labelledby="troubleshooting-title">
         <h2 id="troubleshooting-title">If something goes wrong</h2>
         <h3>The Mac is missing or offline</h3>
-        <p>Check that the server is awake and reachable. Refresh discovery or enter its address manually. Check the port shown by the host. The defaults are 7443 for Tailscale HTTPS and 7444 for Direct Network.</p>
+        <p>Check that the server is awake and reachable. On Mac, <a href="/#availability">Discover and the sidebar</a> retain the last confirmed status while rechecking a missing route. Refresh discovery or enter the address manually. Check the port shown by the host. The defaults are 7443 for Tailscale HTTPS and 7444 for Direct Network.</p>
         <h3>The picture freezes or input stops</h3>
         <p>Stop typing until the picture updates. Check the host’s screen recording and Accessibility permissions. Disconnect and reconnect to one display first. If another viewer is active, check with its user before taking over.</p>
         <h3>Sound comes from the wrong device</h3>

@@ -603,13 +603,14 @@ function updateSteps() {
   if (!note.hidden) note.textContent = 'Current tutorial · ' + guides.get(currentLesson).querySelector('h3').textContent;
 }
 const aliases = {
-  keyboard:'Windowed capture · Command Tab · Hyper Key · Remote Spaces · Accessibility · Drawing tablet · Stylus pressure · Korean input · Hangul 한/영',
+  keyboard:'Windowed capture · Command Tab · Hyper Key · Remote Spaces · Numbered desktops · Inactive desktop thumbnails · Accessibility · Drawing tablet · Stylus pressure · Korean input · Hangul 한/영',
   release:'Release keyboard · Return to local Mac', clipboard:'Clipboard · Copy paste · Command C · Command V',
   diagnostics:'Latency · Ping · Speed · Frame rate · Bandwidth', motion:'Stuttering · Buffering · Smooth video',
   virtual:'Add virtual display · Remove virtual display · Change resolution · Second monitor',
-  layouts:'Dual monitors · Multiple screens · Side by side', screens:'Reorder monitors · Switch monitor',
+  layouts:'Dual monitors · Multiple screens · Side by side', screens:'Reorder monitors · Switch monitor · Live display thumbnails',
+  fit:'Pin toolbar · Unpin toolbar · Viewing options', playback:'Per-display playback · This stream · Display preferences',
   windows:'Window management · Move across screens', audio:'Sound · Volume', grab:'Mute remote speakers',
-  pair:'LAN password · Local connection', discover:'Find a Mac · Local network permission · Device ID · Bonjour',
+  pair:'LAN password · Local connection', discover:'Find a Mac · Sidebar status · Online indicator · Local network permission · Device ID · Bonjour',
   routes:'Wi-Fi · Tailscale connection', recovery:'Offline · Reconnect', updates:'Upgrade · Install update'
 };
 const searchIndex = new Map();

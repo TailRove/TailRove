@@ -2,11 +2,18 @@
 # Run after publication. The shipping updater fetches the second release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ $# == 2 ]] || { echo "Usage: $0 1.0.0-rc.1 1.0.0-rc.2" >&2; exit 2; }
+developer=false
+if [[ "${1:-}" == --developer-id ]]; then developer=true; shift; fi
+[[ $# == 2 ]] || { echo "Usage: $0 [--developer-id] 1.0.0-rc.1 1.0.0-rc.2" >&2; exit 2; }
 for version in "$@"; do
     [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]] || exit 2
 done
-signer=$(scripts/release-signing.sh)
+if $developer; then
+    source scripts/developer-id.sh
+    signer=$(developer_identity)
+else
+    signer=$(scripts/release-signing.sh)
+fi
 identifier=com.mriverodorta.TailRemoteClient
 work=$(mktemp -d /private/tmp/TailRove-hosted.XXXXXXXX)
 mounted=false
@@ -22,11 +29,16 @@ name="$product-$1-arm64.dmg"
 curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 67108864 --max-time 120 --retry 2 \
     "https://github.com/mriverodorta/TailRove/releases/download/v$1/$name" -o "$work/$name"
 codesign --verify --strict -R="identifier \"$identifier.release\" and certificate leaf = H\"$signer\"" "$work/$name"
+if $developer; then
+    verify_developer_image "$work/$name" "$signer"
+    xcrun stapler validate "$work/$name"
+fi
 hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$work/volume" "$work/$name"
 mounted=true
 ditto "$work/volume/$bundle.app" "$work/TailRove.app"
 hdiutil detach -quiet "$work/volume"
 mounted=false
+if $developer; then verify_developer_app "$work/TailRove.app"; fi
 source scripts/core.sh
 compile_core -Osize
 swiftc "${core_module[@]}" -D PUBLIC_RELEASE -swift-version 6 -warnings-as-errors -target arm64-apple-macosx14.0 \

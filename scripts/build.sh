@@ -2,19 +2,32 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 test_only=false
+developer=false
+signing_options=(--timestamp=none)
 release=""
 identifier=local.tailremoteclient.viewer
 flags=()
 if [[ "${1:-}" == "--test-only" ]]; then
     test_only=true
     shift
-elif [[ "${1:-}" == "--release" ]]; then
+elif [[ "${1:-}" == "--release" || "${1:-}" == "--developer-id" ]]; then
     release=${2:?Specify a release version}
     [[ "$release" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || exit 2
     identifier=com.mriverodorta.TailRemoteClient
     flags=(-D PUBLIC_RELEASE)
-    signer=$(scripts/release-signing.sh)
+    if [[ "$1" == --developer-id ]]; then
+        [[ $# == 2 ]] || exit 2
+        developer=true
+        source scripts/developer-id.sh
+        signer=$(developer_identity)
+        signing_options=(--options runtime --timestamp)
+    else
+        signer=$(scripts/release-signing.sh)
+    fi
     shift 2
+elif [[ "${1:-}" == --* && "$1" != --check-host && "$1" != --check-visibility ]]; then
+    echo "Unknown build mode: $1" >&2
+    exit 2
 else
     signer=$(scripts/local-signing.sh)
 fi
@@ -94,16 +107,19 @@ done
 rm -rf "$embedded/Versions/A/Headers" "$embedded/Versions/A/Modules" "$embedded/Headers" "$embedded/Modules"
 # Sign from the inside out. Never replace the viewer with an ad hoc build.
 for item in "$embedded" "$app"; do
-    /usr/bin/codesign --force --timestamp=none --keychain "$keychain" --sign "$signer" "$item"
+    /usr/bin/codesign --force "${signing_options[@]}" --keychain "$keychain" --sign "$signer" "$item"
 done
 requirement="identifier \"$identifier\" and certificate leaf = H\"$signer\""
 /usr/bin/codesign --verify --strict --deep -R="$requirement" "$app"
-if ! /usr/bin/codesign -d -r- "$app" 2>&1 | grep -Fxiq "designated => $requirement"; then
+if $developer; then
+    verify_developer_app "$app"
+elif ! /usr/bin/codesign -d -r- "$app" 2>&1 | grep -Fxiq "designated => $requirement"; then
     echo "Unexpected signing requirement. Keeping the installed viewer." >&2
     exit 1
 fi
 if [[ -n "$release" ]]; then
     out=".build/releases/$release"
+    if $developer; then out=".build/developer-id/$release"; fi
     mkdir -p "$out"
     [[ ! -e "$out/TailRove.app" ]] || { echo "Already built $release. Preserve the original artifact." >&2; exit 1; }
     mv "$app" "$out/"

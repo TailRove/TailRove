@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepare Developer ID signing and private notarization for Mac downloads.
+
 ## [1.9.1](https://github.com/mriverodorta/TailRove/releases/tag/v1.9.1) · More reliable reconnects and session checks
 
 - Keep verified device IDs when saving a discovered Mac, editing a LAN override or reconnecting. Stop if a known identity disappears or changes. Older hosts that never provided an ID remain supported.

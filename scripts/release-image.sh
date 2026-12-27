@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 bridge=false
+developer=false
+timestamp=--timestamp=none
 if [[ "${1:-}" == --bridge ]]; then
     [[ $# == 3 && $2 == --release && $3 == 1.8.0 ]] || exit 2
     bridge=true
@@ -13,18 +15,27 @@ product=TailRove
 bundle=TailRove
 if $bridge; then product=TailRemoteClient; bundle="TailRemote Client"; fi
 out=.build
-flags=()
+mode=local
 if [[ $# == 0 ]]; then
     signer=$(scripts/local-signing.sh)
     identifier=local.tailremoteclient.viewer
     version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
 else
-    [[ $# == 2 && "$1" == --release ]] || exit 2
-    signer=$(scripts/release-signing.sh)
+    [[ $# == 2 ]] || exit 2
+    mode=$1
     identifier=com.mriverodorta.TailRemoteClient
     version=$2
-    flags=(-D PUBLIC_RELEASE)
-    out=".build/releases/$version"
+    case "$mode" in
+        --release) signer=$(scripts/release-signing.sh); out=".build/releases/$version" ;;
+        --developer-id)
+            source scripts/developer-id.sh
+            signer=$(developer_identity)
+            developer=true
+            timestamp=--timestamp
+            out=".build/developer-id/$version"
+            ;;
+        *) exit 2 ;;
+    esac
 fi
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || exit 2
 app="$out/TailRove.app"
@@ -34,6 +45,7 @@ if [[ $# != 0 ]]; then
     [[ ! -e "$out/$product-$version-arm64.dmg" ]] || exit 1
 fi
 codesign --verify --deep --strict -R="identifier \"$identifier\" and certificate leaf = H\"$signer\"" "$app"
+if $developer; then verify_developer_app "$app"; fi
 test -s "$app/Contents/Resources/WebRTC-LICENSE.txt"
 cmp LICENSE "$app/Contents/Resources/LICENSE.txt"
 work=$(mktemp -d /private/tmp/TailRove-image.XXXXXXXX)
@@ -59,20 +71,15 @@ cmp "Licensing/Third Party Notices.txt" "$staged/Contents/Resources/Third Party 
 cp "$staged/Contents/Resources/Third Party Notices.txt" "$notices"
 name="$product-$version-arm64.dmg"
 hdiutil create -quiet -srcfolder "$work/volume" -format UDZO -fs HFS+ -volname "TailRove" "$work/$name"
-codesign --sign "$signer" --timestamp=none --identifier "$identifier.release" "$work/$name"
+codesign --sign "$signer" "$timestamp" --identifier "$identifier.release" "$work/$name"
 codesign --verify --strict -R="identifier \"$identifier.release\" and certificate leaf = H\"$signer\"" "$work/$name"
-# Test against a disposable, older fixture. Only the fixture gets a synthetic version.
-ditto "$app" "$work/Previous.app"
-if [[ $# != 0 ]]; then plutil -remove ViewerReleaseVersion "$work/Previous.app/Contents/Info.plist"; fi
-plutil -replace CFBundleShortVersionString -string 0.0.0 "$work/Previous.app/Contents/Info.plist"
-plutil -replace ViewerBuildTime -integer 1 "$work/Previous.app/Contents/Info.plist"
-codesign --force --sign "$signer" --timestamp=none "$work/Previous.app"
-source scripts/core.sh
-compile_core -Osize
-swiftc "${core_module[@]}" ${flags[@]+"${flags[@]}"} -swift-version 6 -warnings-as-errors -target arm64-apple-macosx14.0 -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}" \
-    Sources/{Protocol,ViewerUpdate,GitHubRelease,ReleaseImage}.swift Tests/ReleaseImageTests.swift -o "$work/test"
-"$work/test" "$work/Previous.app" "$work/$name" "$version" "identifier \"$identifier\" and certificate leaf = H\"$signer\""
+if $developer; then verify_developer_image "$work/$name" "$signer"; fi
+scripts/test-release-image.sh "$mode" "$app" "$work/$name" "$version" "$signer"
 mv "$work/$name" "$out/"
+if $developer; then
+    echo "Private candidate: $out/$name. Run scripts/notarize.sh $version before distribution."
+    exit 0
+fi
 cd "$out"
 shasum -a 256 "$name" > "$name.sha256"
 shasum -a 256 -c "$name.sha256"

@@ -315,7 +315,7 @@ A local development build keeps `.build/TailRove.app` and installs a verified co
 
 The build verifies the pinned [WebRTC M158 archive](https://github.com/stasel/WebRTC/releases/tag/158.0.0), runs protocol checks and a synthetic two-peer video and input test, generates the icon and signs the app locally. The build removes temporary archives and compiler modules on exit. Supply `WEBRTC_ARCHIVE` with a local archive path to build offline. For an interactive window test, `scripts/build.sh --test-only --check-visibility` opens two temporary viewer windows, tests regular and full-screen layouts, and checks focus, placement and stream continuity. It uses two local displays when available. The optional `scripts/build.sh --check-host` also checks the local TailRemote host's HTTPS status and same-device detection.
 
-The build signs WebRTC and the viewer with the same Keychain identity. Before installing, it checks the bundle identifier, certificate and previous app's designated requirement. A missing or ambiguous signing identity stops the build. This keeps the viewer's macOS privacy identity stable across ordinary rebuilds. The local signature is for this Mac only. The app has no Developer ID signature or notarization.
+The build signs WebRTC and the viewer with the same Keychain identity. Before installing, it checks the bundle identifier, certificate and previous app's designated requirement. A missing or ambiguous signing identity stops the build. This keeps the viewer's macOS privacy identity stable across ordinary rebuilds. The local signature is for this Mac only. Local development builds have no Developer ID signature or notarization.
 
 ### Software updates
 
@@ -335,6 +335,28 @@ The updater needs write access to the installed app in `/Applications` or, for p
 #### Preparing signed releases
 
 For releases without new features, increment only the patch number (for example, 1.8.0 → 1.8.1). This includes fixes and performance improvements. Use a minor version for new features and a major version for incompatible changes unless the maintainer specifies a version. Keep changes under **Unreleased** until publication.
+
+**Apple Developer ID for direct Mac downloads**
+
+Use a [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) with its private key in the login Keychain. Keep the team ID and credentials outside the repository. Set `TAILROVE_TEAM_ID` to the ten-character team ID. If several valid Developer ID Application identities match, set `TAILROVE_DEVELOPER_SHA1` to the intended identity fingerprint. A missing or ambiguous identity stops the build. This path never falls back to local signing.
+
+Prepare a [notarytool Keychain profile](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) once with `xcrun notarytool store-credentials TailRove-Notary`. For Apple ID authentication, leave the API key path empty and enter the Apple ID, team ID and app-specific password at the prompts. To use an existing profile, set `TAILROVE_NOTARY_PROFILE` to its name.
+
+Set `VERSION` to the intended candidate or release version. Run from the repository root on Apple silicon.
+
+```sh
+scripts/build.sh --developer-id "$VERSION"
+scripts/release-image.sh --developer-id "$VERSION"
+scripts/notarize.sh "$VERSION"
+```
+
+The first two commands build the public bundle identifier, sign WebRTC and the app with hardened runtime and secure timestamps, sign the DMG and test the updater on a disposable copy. They leave installed viewers alone. The base build contains no CloudKit provisioning profile or entitlements. Enabling iCloud in a future distribution build requires separate provisioning and validation.
+
+Only the third command submits the signed DMG to Apple. It saves private receipts in `.build/developer-id/<version>/`. Repeat that command after a timeout to resume the same submission. If submission was interrupted before an ID was recorded, check Apple's submission history before retrying. Never replace the submitted DMG. The script requires acceptance, staples and validates the ticket, checks Gatekeeper on the image and app, and repeats the updater test. Only the `verified/` subdirectory contains the final DMG and its matching post-stapling SHA-256 file. None of these commands publishes a release.
+
+The first Developer ID release requires a manual install for users of self-signed builds. Quit the viewer and replace the old app in the same Applications folder. Keep only one public copy. macOS may request privacy permissions again. The updater pins the exact DMG signing certificate. Certificate replacement also needs a manual install unless a separately verified transition ships first. To test two published builds with the same Developer ID certificate, use `scripts/test-hosted-upgrade.sh --developer-id OLD_VERSION NEW_VERSION`.
+
+**Legacy self-signed releases**
 
 Use the dedicated **TailRemote Client Release Signing** identity in the login Keychain. Keep an encrypted, tested backup of the release identity. Store its password separately. Keep all private keys, credentials and export files outside the repository. A replacement certificate requires a manual installation. Ordinary development builds use a separate local signing identity.
 

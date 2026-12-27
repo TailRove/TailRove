@@ -13,3 +13,14 @@ Vendor/
 # Local SwiftPM metadata
 Packages/*/.build/
 Packages/*/.swiftpm/
+
+# Local signing and provisioning material
+*.p8
+*.p12
+*.pfx
+*.key
+*.pem
+*.cer
+*.certSigningRequest
+*.provisionprofile
+*.mobileprovision

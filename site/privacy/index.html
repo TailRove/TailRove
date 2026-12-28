@@ -68,7 +68,7 @@
     <div class="guide-text">
       <section id="session" aria-labelledby="session-title">
         <h2 id="session-title">What the devices exchange</h2>
-        <p>This policy covers the public Mac viewer, the iPhone and iPad development builds, and this website. Last updated <time datetime="2026-12-27">December 27, 2026</time>.</p>
+        <p>This policy covers the public Mac viewer, the iPhone and iPad app, and this website. Last updated <time datetime="2026-12-28">December 28, 2026</time>.</p>
         <p>The separate TailRemote Server sends the selected desktop and, when active, system audio to your viewer. Anyone who can see or hear the viewer may see notifications or hear private conversations playing on the Mac. The viewer uses WebRTC to display the stream and send controls such as keystrokes, pointer movements and gestures.</p>
         <p>TailRove does not record the session for the developer or include advertising or analytics SDKs. The remote Mac and its apps can retain what you type, open or save. Disconnect to end a session. Hiding the viewer can leave the session active.</p>
         <p>Optional companion features use an approved viewer connection over Tailscale. Depending on permissions, they can share display positions, move windows or mute the remote output. For window restoration, the Mac companion keeps window references and positions in memory. Quit the companion to clear that memory.</p>
@@ -98,6 +98,11 @@
         <p>Use <strong>Manage Trusted Networks</strong> to forget a pairing. Removing the computer alone keeps the pairing. For the last saved entry, choose <strong>Remove and Clear Preferences</strong> when available to clear related settings and the wake address. Clear recent history in <strong>Settings → General</strong>.</p>
         <h3>iPhone and iPad</h3>
         <p>If you save a LAN passcode, TailRove stores it in this device’s Keychain without Keychain sync. It is accessible while the device is unlocked. Use <strong>Forget LAN passcode</strong> on the saved computer to remove the credential. Choose <strong>Forget</strong> to remove the entry and its associated pairing. Do this before deleting the app.</p>
+        <p><strong>Optional iCloud sync.</strong> Two separate switches in Settings control what reaches your private iCloud database. One shares saved Mac names, Tailscale addresses, favorites and display preferences. The other shares control layouts, pins and shortcuts, including their names and keys. Avoid sensitive text in shortcut names. TailRove uses encrypted fields. Neither switch shares LAN passcodes, desktop images, clipboard contents, files or control permissions.</p>
+        <p>Turning sync off stops updates and leaves both copies in place. To remove an eligible saved Mac from synced devices, forget it while sync is on and let the change finish. Check the other devices. Remove any separately saved LAN passcode on each device. Review app storage in iCloud settings before deleting cloud data.</p>
+        <p><strong>Connection books and shortcuts.</strong> A book you export or link can contain Mac names and network addresses. Anyone who can read that file can see them. Unlinking leaves the file with its provider. Delete unwanted copies there. Spotlight can show aliases you opt to index. Shortcuts and links can retain local references. Remove unwanted shortcuts and shared links separately.</p>
+        <p><strong>Clipboard and sharing.</strong> If you enable Sync clipboard text for a session, new text can replace the clipboard on either device. The app checks the initial Mac text for comparison. Use only a trusted network, especially on Direct Network. Stop sync before copying sensitive material. Screenshots, shared files and external displays may expose your desktop to other people.</p>
+        <p>Device authentication uses the system result. TailRove does not receive your fingerprint, face scan or device passcode. Practice notes are temporary. Apple handles the mobile purchase. TailRove does not ask for a payment card or a TailRove account.</p>
         <h3>Revoke access</h3>
         <p>Disconnect, then revoke Local Network, Accessibility or Screen Recording permissions in your device’s privacy settings as applicable. Review companion permissions under <strong>Settings → Access</strong> on the remote Mac. If someone else obtained a pairing link, change the passcode on the host and review Tailscale access.</p>
       </section>
@@ -122,8 +127,8 @@
       </section>
       <section id="contact" aria-labelledby="contact-title">
         <h2 id="contact-title">Privacy questions and requests</h2>
-        <p>For questions or to request removal of information you shared with the project, email <a href="mailto:Mriverodorta@gmail.com">Mriverodorta@gmail.com</a>. Describe the request without including passcodes or private files.</p>
-        <p>If you email support, the project receives your email address, message and any attachments through Gmail to handle your request. Messages can remain in the support mailbox until deleted. You can request deletion by email. <a href="https://policies.google.com/privacy">Google’s privacy policy</a> describes how it processes email data.</p>
+        <p>For questions or to request removal of information you shared with the project, email <a href="mailto:privacy@tailrove.com">privacy@tailrove.com</a>. Describe the request without including passcodes or private files.</p>
+        <p>When you email TailRove, Cloudflare forwards your address, message and attachments to a mailbox hosted by <a href="https://policies.google.com/privacy">Google</a>. We use this information to respond to your request. <a href="https://resend.com/legal/privacy-policy">Resend</a> processes outgoing replies. Messages can remain in the mailbox until deleted. You can request deletion at the address above.</p>
         <p>The developer cannot remotely erase your local settings, host files or backups. GitHub issues and your account name are public. Use GitHub’s controls to edit or remove your own comments. Never publish credentials or private records.</p>
       </section>
       <a class="back" href="#main">Back to top ↑</a>

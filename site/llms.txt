@@ -10,7 +10,7 @@ The viewer supports keyboard capture, text and link sharing, audio, multiple mon
 
 ## Install and update
 
-- [TailRove 1.10.0 for Mac](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.0): Display previews, Remote Spaces, a pinnable toolbar, steadier discovery status, notarized disk image and SHA-256 file.
+- [TailRove 1.10.1 for Mac](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.1): The Midnight Ribbon installer shows where to drag the app. The disk image and the app each carry an Apple notarization ticket. Viewer features are unchanged.
 
 - [Installation skill](https://tailrove.com/SKILL.md): Instructions for an agent installing the viewer on a Mac.
 - [Manual setup](https://tailrove.com/#install): Verify the disk image, install the viewer and connect to a host.

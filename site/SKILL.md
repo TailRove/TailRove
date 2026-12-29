@@ -22,7 +22,9 @@ Use [the latest GitHub release](https://github.com/mriverodorta/TailRove/release
 - `TailRove-X.Y.Z-arm64-notarized.dmg`
 - `TailRove-X.Y.Z-arm64-notarized.dmg.sha256`
 
-For v1.10.0, require `TailRove-1.10.0-arm64-notarized.dmg` to be exactly 10,346,260 bytes with SHA-256 `7edc8343340566a0b4a90486bfe5b99ff8f7951f16ed9c4ff4ee668cebe3877f`.
+For v1.10.1, require `TailRove-1.10.1-arm64-notarized.dmg` to be exactly 10,232,358 bytes with SHA-256 `6e929c2f536fad986c7db5f942606ea4e90e5c86564c0982879f73e88642733a`.
+
+The 1.10.1 public disk image and TailRove.app each carry a stapled Apple notarization ticket. The app retains its ticket after copying.
 
 Ignore the disk image without the -notarized suffix. It serves the in-app updater on public TailRove 1.8.0 through 1.9.1. Verify the size and digest against release metadata.
 

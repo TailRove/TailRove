@@ -26,6 +26,12 @@ done
 verify_developer_image "$out/$modern" "$developer"
 xcrun stapler validate "$out/$modern"
 spctl --assess --type open --context context:primary-signature "$out/$modern"
+hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$work/mount" "$out/$modern"
+mounted=true
+verify_stapled_app "$work/mount/TailRove.app"
+[[ "$(plutil -extract ViewerReleaseVersion raw "$work/mount/TailRove.app/Contents/Info.plist")" == "$version" ]]
+hdiutil detach -quiet "$work/mount"
+mounted=false
 codesign --verify --strict -R="identifier \"$identifier.release\" and certificate leaf = H\"$original\"" "$out/$legacy"
 hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$work/mount" "$out/$legacy"
 mounted=true

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.10.1](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.1) · Midnight Ribbon installer
+
+- Open the new Midnight Ribbon disk image and drag TailRove along the curved gold arrow to Applications. Finder shows just the app and the Applications shortcut.
+- Both the disk image and the Mac app carry Apple notarization tickets. The app keeps its ticket after you copy it out of the installer.
+- Existing users can choose **TailRove → Check for Updates…**. The updater handles installation without opening the Finder window. No changes to the remote Mac’s server are necessary.
+
 ## [1.10.0](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.0) · Display previews and Remote Spaces
 
 ### Displays and desktops

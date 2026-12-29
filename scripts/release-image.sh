@@ -51,7 +51,7 @@ if [[ $# != 0 ]]; then
     [[ ! -e "$out/$product-$version-arm64$suffix.dmg" ]] || exit 1
 fi
 codesign --verify --deep --strict -R="identifier \"$identifier\" and certificate leaf = H\"$signer\"" "$app"
-if $developer; then verify_developer_app "$app"; fi
+if $developer; then scripts/notarize-app.sh "$version"; fi
 test -s "$app/Contents/Resources/WebRTC-LICENSE.txt"
 cmp LICENSE "$app/Contents/Resources/LICENSE.txt"
 work=$(mktemp -d /private/tmp/TailRove-image.XXXXXXXX)
@@ -59,6 +59,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/volume"
 staged="$work/volume/$bundle.app"
 ditto "$app" "$staged"
+if $developer; then verify_stapled_app "$staged"; fi
 if $bridge; then
     # 1.7.2 pins both the volume entry and the executable name.
     mv "$staged/Contents/MacOS/TailRove" "$staged/Contents/MacOS/TailRemoteClient"
@@ -76,7 +77,7 @@ scripts/install-notices.sh --check
 cmp "Licensing/Third Party Notices.txt" "$staged/Contents/Resources/Third Party Notices.txt"
 cp "$staged/Contents/Resources/Third Party Notices.txt" "$notices"
 name="$product-$version-arm64$suffix.dmg"
-hdiutil create -quiet -srcfolder "$work/volume" -format UDZO -fs HFS+ -volname "TailRove" "$work/$name"
+scripts/installer-image.sh "$work/volume" "$bundle.app" "$work/$name"
 codesign --sign "$signer" "$timestamp" --identifier "$identifier.release" "$work/$name"
 codesign --verify --strict -R="identifier \"$identifier.release\" and certificate leaf = H\"$signer\"" "$work/$name"
 if $developer; then verify_developer_image "$work/$name" "$signer"; fi

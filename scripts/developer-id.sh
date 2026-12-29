@@ -53,6 +53,13 @@ verify_developer_app() {
     [[ ! -e "$app/Contents/embedded.provisionprofile" ]] || return 1
 }
 
+verify_stapled_app() {
+    verify_developer_app "$1" || return 1
+    xcrun stapler validate "$1" || return 1
+    spctl --assess --type execute --verbose=2 "$1" || return 1
+    syspolicy_check distribution "$1"
+}
+
 verify_developer_image() {
     local image=$1 signer=$2 rule
     rule=$(developer_rule com.mriverodorta.TailRemoteClient.release)

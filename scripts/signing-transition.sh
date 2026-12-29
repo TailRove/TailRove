@@ -21,7 +21,7 @@ image="$verified/$modern"
 verify_developer_image "$image" "$developer"
 xcrun stapler validate "$image"
 spctl --assess --type open --context context:primary-signature "$image"
-verify_developer_app "$out/TailRove.app"
+verify_stapled_app "$out/TailRove.app"
 plist="$out/TailRove.app/Contents/Info.plist"
 [[ "$(plutil -extract ViewerPreviousSigner raw "$plist")" == "$original" ]]
 [[ "$(plutil -extract ViewerReleaseVersion raw "$plist")" == "$version" ]]

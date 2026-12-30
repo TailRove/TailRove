@@ -63,7 +63,7 @@ test('recognize exact GitHub and website installer paths only', async t => {
   let target;
   t.mock.method(globalThis, 'fetch', async () => new Response(`<a href="${target}">`));
   const primary = 'https://downloads.tailrove.com/TailRove-1.10.2.dmg';
-  const github = 'https://github.com/mriverodorta/TailRove/releases/download/v1.10.2/TailRove-1.10.2-arm64-notarized.dmg';
+  const github = 'https://github.com/TailRove/TailRove/releases/download/v1.10.2/TailRove-1.10.2-arm64-notarized.dmg';
   let writes = 0;
   const mock = { ...env, COUNTS: { prepare: () => ({ bind: () => ({ run: () => writes++ }) }) } };
   for (target of [primary + '.sha256', primary + '?alt', github.replace('-notarized', ''), primary.replace('downloads.', '')]) {

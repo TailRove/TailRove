@@ -70,7 +70,7 @@ fi
 ln -s /Applications "$work/volume/Applications"
 cp LICENSE "$work/volume/LICENSE.txt"
 if [[ $# != 0 ]]; then
-    printf 'TailRove %s, AGPL-3.0-only. Provided without warranty.\nSource and build scripts: https://github.com/mriverodorta/TailRove/tree/v%s\n' "$version" "$version" > "$work/volume/Source.txt"
+    printf 'TailRove %s, AGPL-3.0-only. Provided without warranty.\nSource and build scripts: https://github.com/TailRove/TailRove/tree/v%s\n' "$version" "$version" > "$work/volume/Source.txt"
 fi
 notices="$work/volume/Third Party Notices.txt"
 scripts/install-notices.sh --check

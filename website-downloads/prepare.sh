@@ -18,7 +18,7 @@ while read -r digest file; do
     else
         curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 \
           --max-time 120 --max-filesize 26214400 -o "$image" \
-          "https://github.com/mriverodorta/TailRove/releases/download/v$version/$source_name"
+          "https://github.com/TailRove/TailRove/releases/download/v$version/$source_name"
     fi
     [[ $(stat -f %z "$image") -le 26214400 ]]
     printf '%s  %s\n' "$digest" "$file" >"$image.sha256"

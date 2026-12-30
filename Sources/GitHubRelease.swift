@@ -26,13 +26,16 @@ struct ReleaseVersion: Comparable, Sendable {
 }
 
 enum ReleaseSchedule {
-    static func due(current: String, checked: String?, last: TimeInterval, now: TimeInterval) -> Bool {
-        current != checked || now < last || now - last >= 86_400
+    static let interval: TimeInterval = 3_600
+
+    static func remaining(current: String, checked: String?, last: TimeInterval, now: TimeInterval) -> TimeInterval {
+        guard current == checked, last.isFinite, now.isFinite, now >= last else { return 0 }
+        return max(0, interval - (now - last))
     }
 }
 
 struct GitHubRelease: Sendable {
-    static let repository = "mriverodorta/TailRove"
+    static let repository = "TailRove/TailRove"
     static let latest = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
     static let candidates = URL(string: "https://api.github.com/repos/\(repository)/releases?per_page=30")!
     static let installed = Bundle.main.object(forInfoDictionaryKey: "ViewerReleaseVersion") as? String

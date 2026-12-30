@@ -51,7 +51,7 @@ cp -X "$out/TailRove.app/Contents/Resources/AppIcon.icns" "$app/Contents/Resourc
 scripts/install-notices.sh "$app/Contents/Resources"
 cp LICENSE "$work/volume/LICENSE.txt"
 cp "Licensing/Third Party Notices.txt" "$work/volume/"
-printf 'Automatic signing transition only. For a new installation, use %s.\nTailRove %s, AGPL-3.0-only. Provided without warranty.\nSource: https://github.com/mriverodorta/TailRove/tree/v%s\n' "$modern" "$version" "$version" > "$work/volume/Read Me.txt"
+printf 'Automatic signing transition only. For a new installation, use %s.\nTailRove %s, AGPL-3.0-only. Provided without warranty.\nSource: https://github.com/TailRove/TailRove/tree/v%s\n' "$modern" "$version" "$version" > "$work/volume/Read Me.txt"
 codesign --force --timestamp=none --sign "$original" "$app"
 codesign --verify --deep --strict -R="identifier \"$identifier\" and certificate leaf = H\"$original\"" "$app"
 hdiutil create -quiet -srcfolder "$work/volume" -format UDZO -fs HFS+ -volname "TailRove Update" "$work/$legacy"

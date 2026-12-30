@@ -26,10 +26,15 @@ import Security
         let base = "TailRove-" + version + "-arm64"
         let names = [base + ".dmg", base + "-notarized.dmg"]
         let data = try names.map { try Data(contentsOf: folder.appendingPathComponent($0)) }
+        #if NEW_VIEWER
+        let owner = "TailRove"
+        #else
+        let owner = "mriverodorta"
+        #endif
         let assets: [[String: Any]] = names.enumerated().map { i, name in
             let sha = SHA256.hash(data: data[i]).map { String(format: "%02x", $0) }.joined()
             return ["state": "uploaded", "size": data[i].count, "digest": "sha256:" + sha,
-                    "browser_download_url": "https://github.com/mriverodorta/TailRove/releases/download/v" + version + "/" + name]
+                    "browser_download_url": "https://github.com/\(owner)/TailRove/releases/download/v" + version + "/" + name]
         }
         func parse(_ items: [[String: Any]]) throws -> GitHubRelease? {
             let offer: [String: Any] = ["tag_name": "v" + version, "draft": false, "prerelease": false, "assets": items]

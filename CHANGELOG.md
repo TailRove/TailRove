@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.10.3](https://github.com/TailRove/TailRove/releases/tag/v1.10.3) · Hourly update checks
+
+- TailRove now checks for updates every hour while running. Restarting the app preserves the remaining wait. Choose **Settings → General** to turn automatic checks off.
+- Future updates come from the [TailRove organization](https://github.com/TailRove/TailRove). Versions 1.8.0 through 1.10.2 can still install this update from the original repository, even after newer versions ship. Once TailRove reopens, check again for the latest version.
+- New Homebrew installations can use `brew install --cask tailrove/tap/tailrove`. Existing installations keep working. Your saved Macs, permissions and signing identity stay in place.
+
 ## [1.10.2](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.2) · A familiar face in the menu bar
 
 - Look for the folded R in your Mac’s menu bar. It follows light and dark mode.

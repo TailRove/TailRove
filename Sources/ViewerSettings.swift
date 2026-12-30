@@ -233,8 +233,8 @@ struct ViewerSettings: View {
                     LabeledContent("Update channel", value: "Release candidate")
                 }
                 #if PUBLIC_RELEASE
-                Toggle("Check GitHub for updates daily", isOn: $automaticUpdates)
-                    .onChange(of: automaticUpdates) { _, enabled in if enabled { updates.checkIfDue() } }
+                Toggle("Check GitHub for updates hourly", isOn: $automaticUpdates)
+                    .onChange(of: automaticUpdates) { _, _ in updates.checkIfDue() }
                 #else
                 LabeledContent("Update channel", value: "Development · Signed local builds")
                 #endif

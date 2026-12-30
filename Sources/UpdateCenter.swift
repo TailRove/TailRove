@@ -32,19 +32,31 @@ import SwiftUI
     func start() {
         guard Self.publicChannel else { return }
         defaults.register(defaults: [Self.automaticKey: true])
+        checkIfDue()
+    }
+
+    private func schedule(after delay: TimeInterval) {
+        timer?.cancel()
+        guard Self.publicChannel, defaults.bool(forKey: Self.automaticKey) else { return }
         timer = Task { [weak self] in
-            while !Task.isCancelled {
-                self?.checkIfDue()
-                try? await Task.sleep(for: .seconds(3600))
-            }
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.checkIfDue()
         }
     }
 
     func checkIfDue() {
-        guard Self.publicChannel, defaults.bool(forKey: Self.automaticKey), !pending, panel == nil,
-              defaults.string(forKey: failure) == nil,
-              ReleaseSchedule.due(current: GitHubRelease.installed, checked: defaults.string(forKey: checkedVersion),
-                                  last: defaults.double(forKey: lastCheck), now: Date().timeIntervalSince1970) else { return }
+        timer?.cancel()
+        guard Self.publicChannel, defaults.bool(forKey: Self.automaticKey) else { return }
+        // Resume the remaining interval after a restart, even if the last check was manual.
+        let delay = ReleaseSchedule.remaining(current: GitHubRelease.installed,
+                                              checked: defaults.string(forKey: checkedVersion),
+                                              last: defaults.double(forKey: lastCheck),
+                                              now: Date().timeIntervalSince1970)
+        guard delay == 0, !busy, !pending, panel == nil, defaults.string(forKey: failure) == nil else {
+            schedule(after: delay > 0 ? delay : ReleaseSchedule.interval)
+            return
+        }
         check()
     }
 
@@ -54,7 +66,11 @@ import SwiftUI
         offer = nil
         message = "Checking GitHub…"
         operation = Task {
-            defer { busy = false; operation = nil }
+            defer {
+                busy = false
+                operation = nil
+                schedule(after: ReleaseSchedule.interval)
+            }
             do {
                 let result = try await GitHubRelease.check()
                 try Task.checkCancellation()

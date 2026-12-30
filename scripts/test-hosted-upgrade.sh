@@ -29,7 +29,7 @@ suffix=""
 if $developer; then suffix=-notarized; fi
 name="$product-$1-arm64$suffix.dmg"
 curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 67108864 --max-time 120 --retry 2 \
-    "https://github.com/mriverodorta/TailRove/releases/download/v$1/$name" -o "$work/$name"
+    "https://github.com/TailRove/TailRove/releases/download/v$1/$name" -o "$work/$name"
 codesign --verify --strict -R="identifier \"$identifier.release\" and certificate leaf = H\"$signer\"" "$work/$name"
 if $developer; then
     verify_developer_image "$work/$name" "$signer"
@@ -44,8 +44,13 @@ if $developer; then verify_developer_app "$work/TailRove.app"; fi
 source scripts/core.sh
 compile_core -Osize
 src=Sources
-if ! $developer; then
-    [[ "$1" == 1.8.0 || "$1" == 1.9.0 || "$1" == 1.9.1 ]] || exit 2
+if [[ "$1" =~ ^1\.(8\.0|9\.[0-4]|10\.[0-2])$ ]]; then
+    # Exercise the exact updater shipped on the source Mac, including the old feed.
+    if [[ "$1" =~ ^1\.(8\.0|9\.[01])$ ]]; then
+        ! $developer || exit 2
+    else
+        $developer || exit 2
+    fi
     git archive "v$1" Sources/{Protocol,ViewerUpdate,GitHubRelease,ReleaseImage}.swift | tar -xf - -C "$work"
     src="$work/Sources"
 fi

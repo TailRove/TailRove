@@ -34,7 +34,7 @@ async function advertised(version) {
     cf: { cacheEverything: true, cacheTtl: 60 },
   });
   if (result.status !== 200) return false;
-  const link = `https://github.com/mriverodorta/TailRove/releases/download/v${version}/TailRove-${version}-arm64-notarized.dmg`;
+  const link = `https://github.com/TailRove/TailRove/releases/download/v${version}/TailRove-${version}-arm64-notarized.dmg`;
   const installer = `https://downloads.tailrove.com/TailRove-${version}.dmg`;
   const html = await result.text();
   return [link, installer].some(url => html.includes(`href="${url}"`));

@@ -43,6 +43,11 @@ cmp "$app/Contents/Resources/Signed.dmg" "$out/$modern"
 hdiutil detach -quiet "$work/mount"
 mounted=false
 [[ "$(git rev-parse "v$version^{commit}")" == "$(git rev-parse HEAD)" ]]
-gh release create "v$version" --repo mriverodorta/TailRove --draft --verify-tag --notes-file "$notes" \
+repo=TailRove/TailRove
+if [[ "${TAILROVE_MIGRATION_FEED:-}" == 1 ]]; then
+    [[ "$version" == 1.10.3 ]] || { echo "Keep the original feed fixed at 1.10.3." >&2; exit 1; }
+    repo=mriverodorta/TailRove
+fi
+gh release create "v$version" --repo "$repo" --draft --verify-tag --notes-file "$notes" \
     --title "TailRove $version" "$out/$modern#Download TailRove for Mac (Apple silicon)" "$out/$modern.sha256#SHA-256 · Mac installer" \
     "$out/$legacy#Automatic updates only · Legacy versions" "$out/$legacy.sha256#SHA-256 · Automatic update package"

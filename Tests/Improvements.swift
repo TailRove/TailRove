@@ -368,7 +368,9 @@ private func checkReleaseFeed() throws {
     print("Minimum macOS version validation passed")
     let other = URL(fileURLWithPath: "/tmp/TailRove.app", isDirectory: true)
     guard ViewerUpdate.installation(running: other, directories: [base,user]) != other,
-          GitHubRelease.repository == "mriverodorta/TailRove",
+          GitHubRelease.repository == "TailRove/TailRove",
+          GitHubRelease.latest.absoluteString == "https://api.github.com/repos/TailRove/TailRove/releases/latest",
+          GitHubRelease.candidates.absoluteString == "https://api.github.com/repos/TailRove/TailRove/releases?per_page=30",
           GitHubRelease.location("1.8.0").hasSuffix("/v1.8.0/TailRove-1.8.0-arm64.dmg") else {
         throw ViewerError("Unexpected install path or release channel")
     }
@@ -387,7 +389,7 @@ private func checkReleaseFeed() throws {
           (try? response(size: 70_000_000)) == nil, (try? response(size: 0)) == nil,
           (try? release.validate(Data("abd".utf8))) == nil else { throw ViewerError("Release feed checks failed") }
     try release.validate(Data("abc".utf8))
-    let clean = "https://github.com/mriverodorta/TailRove/releases/download/v1.10.2/TailRove-1.10.2.dmg"
+    let clean = "https://github.com/TailRove/TailRove/releases/download/v1.10.2/TailRove-1.10.2.dmg"
     guard let short = try response("v1.10.2", url: clean), short.image.absoluteString == clean,
           (try? response("v1.10.1", url: clean.replacingOccurrences(of: "1.10.2", with: "1.10.1"))) == nil,
           (try? response("v1.10.2", url: "https://downloads.tailrove.com/TailRove-1.10.2.dmg")) == nil,
@@ -396,6 +398,12 @@ private func checkReleaseFeed() throws {
         throw ViewerError("Short GitHub installer name checks failed")
     }
     try short.validate(Data("abc".utf8))
+    let previousOwner = GitHubRelease.location("1.10.4").replacingOccurrences(of: "TailRove/TailRove", with: "mriverodorta/TailRove")
+    guard (try? response("v1.10.4", url: previousOwner)) == nil,
+          try response("v1.10.4", url: GitHubRelease.location("1.10.4"))?.version == "1.10.4",
+          (try? GitHubRelease.checkedFeed(Data(), status: 301, current: "1.10.3")) == nil else {
+        throw ViewerError("Organization feed isolation failed")
+    }
     for tag in ["1.9.2", "1.10.0", "2.0.0"] {
         let name = GitHubRelease.location(tag)
         let old = name.replacingOccurrences(of: "-notarized.dmg", with: ".dmg")
@@ -422,11 +430,14 @@ private func checkReleaseFeed() throws {
           try GitHubRelease.parse(final, current: "1.0.0-rc.10")?.version == "1.0.0",
           ReleaseVersion("1.0.0-rc.0") == nil, ReleaseVersion("1.0.0-rc.01") == nil,
           ReleaseVersion("1.0.0-rc.1-rc.2") == nil else { throw ViewerError("Candidate update selection failed") }
-    func due(_ now: TimeInterval, checked: String? = "1.0.0-rc.2") -> Bool {
-        ReleaseSchedule.due(current: "1.0.0-rc.2", checked: checked, last: 100, now: now)
+    func remaining(_ now: TimeInterval, checked: String? = "1.0.0-rc.2") -> TimeInterval {
+        ReleaseSchedule.remaining(current: "1.0.0-rc.2", checked: checked, last: 100, now: now)
     }
-    guard due(100, checked: nil), due(101, checked: "1.0.0-rc.1"), due(99),
-          !due(100), !due(86_499), due(86_500) else { throw ViewerError("Release schedule failed") }
+    guard remaining(100, checked: nil) == 0, remaining(101, checked: "1.0.0-rc.1") == 0,
+          remaining(99) == 0, remaining(100) == 3600, remaining(1900) == 1800,
+          remaining(3699) == 1, remaining(3700) == 0, remaining(86500) == 0 else {
+        throw ViewerError("Hourly release schedule failed")
+    }
     print("Candidate ordering, separate channels, transition to stable and release check schedule passed")
     print("Stable release ordering, draft exclusion, asset origin, size and checksum checks passed")
 }

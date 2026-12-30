@@ -21,7 +21,7 @@ for v in 1.8.0 1.9.0 1.9.1; do
         cp -X "$TR_FIXTURES/$file" "$kit/"
     else
         curl --proto '=https' --proto-redir '=https' -fsSL --max-filesize 67108864 --max-time 120 --retry 2 \
-            "https://github.com/mriverodorta/TailRove/releases/download/v$v/$file" -o "$kit/$file"
+            "https://github.com/TailRove/TailRove/releases/download/v$v/$file" -o "$kit/$file"
     fi
 done
 swiftc "${flags[@]}" -D NEW_VIEWER Sources/{Protocol,ViewerUpdate,GitHubRelease,ReleaseImage}.swift Tests/TransitionUpdate.swift -o "$kit/check-new"

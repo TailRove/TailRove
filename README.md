@@ -1,6 +1,6 @@
 # TailRove
 
-[Download for Mac](https://tailrove.com/#install) · [What’s new in 1.10.2](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [GitHub releases](https://github.com/mriverodorta/TailRove/releases/latest)
+[Download for Mac](https://tailrove.com/#install) · [What’s new in 1.10.3](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [GitHub releases](https://github.com/TailRove/TailRove/releases/latest)
 
 Use another Mac as if you were sitting in front of it. TailRove runs on Apple silicon Macs with macOS 14 or later.
 
@@ -15,10 +15,10 @@ Use another Mac as if you were sitting in front of it. TailRove runs on Apple si
 For a new installation, you can use [Homebrew](https://brew.sh/) instead of the disk image in step 2. Run this command on the Mac in front of you.
 
 ```sh
-brew install --cask mriverodorta/tap/tailrove
+brew install --cask tailrove/tap/tailrove
 ```
 
-Open **TailRove** from Applications and continue with step 3. The other Mac still needs TailRemote Server. The [TailRove tap](https://github.com/mriverodorta/homebrew-tap) includes update and removal instructions.
+Open **TailRove** from Applications and continue with step 3. The other Mac still needs TailRemote Server. The [TailRove tap](https://github.com/TailRove/homebrew-tap) includes update and removal instructions.
 
 <details>
 <summary>Technical details</summary>
@@ -47,8 +47,8 @@ Disconnect all viewers before updating. Version 1.8.0 introduced the TailRove na
 <details>
 <summary>Manual download and verification</summary>
 
-1. Choose **Download TailRove for Mac (Apple silicon)** and **SHA-256 · Mac installer** from the [latest stable release](https://github.com/mriverodorta/TailRove/releases/latest). Run the separate [TailRemote](https://github.com/LewisOrton/tailremote) host on the remote computer.
-2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.10.2-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
+1. Choose **Download TailRove for Mac (Apple silicon)** and **SHA-256 · Mac installer** from the [latest stable release](https://github.com/TailRove/TailRove/releases/latest). Run the separate [TailRemote](https://github.com/LewisOrton/tailremote) host on the remote computer.
+2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.10.3-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
 3. Copy **TailRove** into Applications. If you already have a local development build, keep it and install the public copy in your personal `~/Applications` folder. Public builds use their own settings, pairing records and macOS permission identity. Eject the disk image.
 4. Open TailRove. The app and disk image each carry a Developer ID signature and an Apple notarization ticket. Keep Gatekeeper enabled. Stop if macOS reports damage or malware. The other image, without `-notarized`, serves only the old updater.
 
@@ -380,7 +380,7 @@ The build signs WebRTC and the viewer with the same Keychain identity. Before in
 
 Development builds accept signed local updates and skip public release checks. The following GitHub update instructions apply to public builds.
 
-**TailRove → Check for Updates…** checks the [latest stable GitHub release](https://github.com/mriverodorta/TailRove/releases/latest). With automatic checks enabled, the viewer checks after a version change and refreshes offers daily. If GitHub is unreachable, the viewer retries on its next hourly check. Staged updates stay in place until you cancel or quit. Turn off **Settings → General → Check GitHub for updates daily** to use manual checks only. These requests contact GitHub with a generic app user agent, without credentials, saved computer names, addresses, passcodes or clipboard data. GitHub can see the public IP address of the request. The viewer downloads an image only after you choose an install option.
+**TailRove → Check for Updates…** checks the [latest stable GitHub release](https://github.com/TailRove/TailRove/releases/latest). With automatic checks enabled, the viewer checks after a version change and refreshes offers every hour while running. If GitHub is unreachable, the viewer retries on its next hourly check. Staged updates stay in place until you cancel or quit. Turn off **Settings → General → Check GitHub for updates hourly** to use manual checks only. These requests contact GitHub with a generic app user agent, without credentials, saved computer names, addresses, passcodes or clipboard data. GitHub can see the public IP address of the request. The viewer downloads an image only after you choose an install option.
 
 A new eligible release adds **Update** to the sidebar. The dialog shows both versions, a short summary, a link to GitHub and the download size. Close the dialog during a check or choose **Cancel** to stop a download. Closing the dialog alone leaves the operation running.
 
@@ -417,15 +417,19 @@ The second command submits the signed app to Apple in a temporary ZIP, staples t
 
 Private receipts live in `.build/developer-id/<version>/app-notary/` for the app and its parent directory for the DMG. After a timeout, repeat the interrupted command with the same files. Keep the ZIP and DMG unchanged while pending. The script removes the ZIP after app verification. If submission stops before recording an ID, check Apple’s submission history before retrying. Only use the final DMG and its post-stapling SHA-256 file in `verified/`. None of these commands publishes a release.
 
-**Required transition for every stable release**
+**Permanent migration release**
 
-Keep the original **TailRemote Client Release Signing** identity and its encrypted backup. Never commit credentials or export files. The old updater only sees the latest stable GitHub release. It requires the original filename and certificate. Every stable tag needs both DMGs and their checksums, even if nobody installed the preceding version. Keep the GitHub filenames unchanged. Labels are independent of the URLs. Versions 1.9.2 through 1.10.1 require the exact `-arm64-notarized.dmg` filename. Starting with 1.10.2 the updater also accepts an exact `TailRove-<version>.dmg` GitHub asset if the standard one is absent.
+Keep [1.10.3 on the original feed](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.3) as its last stable release. The 1.8.0–1.10.2 viewers reject redirects and check the original owner and asset names. Keep both signed installers and their checksums there. Never rename or delete that repository. For this version only, draft the same tested tag and files there with `TAILROVE_MIGRATION_FEED=1 scripts/draft-mac-release.sh "$VERSION" "$NOTES"`. Publish the organization release first. The installed 1.10.3 viewer uses only the organization feed and checks immediately after a version change. Later releases belong only in TailRove/TailRove.
+
+**Stable release packaging**
+
+Keep the original **TailRemote Client Release Signing** identity and its encrypted backup. Never commit credentials or export files. The 1.10.3 migration needs both DMGs and their checksums. The release tooling continues to verify both packages, but older updaters only use the permanent migration release. Keep the GitHub filenames unchanged. Labels are independent of the URLs. Versions 1.9.2 through 1.10.1 require the exact `-arm64-notarized.dmg` filename. Starting with 1.10.2 the updater also accepts an exact `TailRove-<version>.dmg` GitHub asset if the standard one is absent.
 
 1. Run `scripts/signing-transition.sh "$VERSION"` after notarization. The original signer seals a one-shot app around the exact stapled DMG. Signed metadata pins the SHA-256 digest, identifier, Developer ID chain, team, leaf, build and version. Only the transition executable can authorize this change. The final viewer uses the old signer solely to recognize its backup during cleanup.
 2. Run `scripts/prepare-transition-test.sh "$VERSION" "$KIT"` with a fresh absolute destination. Then run `bash "$KIT/test.sh"` on each test Mac. The kit compiles the updater from each original Git tag and uses the released disk images. It simulates the GitHub metadata and checks the real signatures, installation, rollback, launch and cleanup. Keep the kit private and remove it after verification.
 3. Tag the tested commit. Use `scripts/draft-mac-release.sh "$VERSION" "$NOTES"` with the matching release notes. This checks both signatures, both notarization tickets, checksums and embedded bytes. Compare all four draft asset digests before making the release latest. Link manual downloads only to the notarized DMG.
 4. After publication, verify the live transition with `scripts/test-hosted-upgrade.sh 1.9.1 "$VERSION"`. For two Developer ID builds use `scripts/test-hosted-upgrade.sh --developer-id OLD_VERSION NEW_VERSION`. The exact certificate remains pinned. Future certificate rotations require their own reviewed migration.
-5. After publishing the website installer, update the version and SHA-256 in the [Homebrew cask](https://github.com/mriverodorta/homebrew-tap/blob/main/Casks/tailrove.rb). Verify the website DMG against the signed release before updating the tap. Run `brew style Casks/tailrove.rb` in the tap, then check the published cask with `brew audit --strict --cask mriverodorta/tap/tailrove` and `brew livecheck --cask mriverodorta/tap/tailrove`. Test installation and removal in an isolated Homebrew prefix.
+5. After publishing the website installer, update the version and SHA-256 in the [Homebrew cask](https://github.com/TailRove/homebrew-tap/blob/main/Casks/tailrove.rb). Verify the website DMG against the signed release before updating the tap. Run `brew style Casks/tailrove.rb` in the tap, then check the published cask with `brew audit --strict --cask tailrove/tap/tailrove` and `brew livecheck --cask tailrove/tap/tailrove`. Test installation and removal in an isolated Homebrew prefix.
 
 #### Private development updates
 

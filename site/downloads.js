@@ -1,11 +1,12 @@
-// Optional statistics. The download itself always follows the original GitHub link.
+// Optional statistics. The browser always follows the direct installer link.
 (() => {
   'use strict';
   if (location.origin !== 'https://tailrove.com' || window.top !== window) return;
 
   const exclusion = 'tailrove.excludeDownloads';
   const qa = 'tailrove.downloadQA';
-  const release = /^https:\/\/github\.com\/mriverodorta\/TailRove\/releases\/download\/v(\d+\.\d+\.\d+)\/TailRove-\1-arm64-notarized\.dmg$/;
+  const release = /^https:\/\/downloads\.tailrove\.com\/TailRove-(\d+\.\d+\.\d+)\.dmg$/;
+  const githubRelease = /^https:\/\/github\.com\/mriverodorta\/TailRove\/releases\/download\/v(\d+\.\d+\.\d+)\/TailRove-\1-arm64-notarized\.dmg$/;
   const automated = /bot|crawler|spider|headless|lighthouse|pagespeed|playwright|puppeteer|selenium|prerender|preview|curl\/|wget\//i;
   const testPage = new URLSearchParams(location.search).has('qa');
   if (testPage) {
@@ -31,7 +32,8 @@
     if (!event.isTrusted || event.defaultPrevented || event.button !== 0 ||
         document.visibilityState !== 'visible' || !navigator.userActivation?.isActive) return;
     const link = event.target.closest?.('a.download, a.nav-download');
-    const version = link && release.exec(link.getAttribute('href'))?.[1];
+    const href = link?.getAttribute('href');
+    const version = href && (release.exec(href) ?? githubRelease.exec(href))?.[1];
     if (!version) return;
     try {
       if (testPage || navigator.webdriver || !navigator.userAgent || automated.test(navigator.userAgent) ||

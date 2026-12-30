@@ -1,5 +1,6 @@
 // Run from the repository root: node --test Tests/Website/downloads.test.mjs
 // Synthetic events and a local fetch spy only. This fixture never contacts a server.
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
@@ -11,8 +12,11 @@ const home = read('index.html');
 const privacy = read('privacy/index.html');
 const origin = 'https://tailrove.com';
 const version = home.match(/"softwareVersion": "([\d.]+)"/)[1];
-const dmg = 'https://github.com/mriverodorta/TailRove/releases/download/v' + version +
+const dmg = 'https://downloads.tailrove.com/TailRove-' + version + '.dmg';
+const githubDmg = 'https://github.com/mriverodorta/TailRove/releases/download/v' + version +
   '/TailRove-' + version + '-arm64-notarized.dmg';
+const release = 'https://github.com/mriverodorta/TailRove/releases/tag/v' + version;
+const script = '/downloads.js?v=' + createHash('sha256').update(code).digest('hex').slice(0,12);
 
 function store() {
   const values = new Map();
@@ -58,11 +62,18 @@ function page(path = '/', options = {}) {
 test('four direct download anchors stay in sync with the published version and settings', () => {
   const links = [...home.matchAll(/<a class="(?:nav-)?download" href="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(links, Array(4).fill(dmg));
+  assert.ok(home.includes('"downloadUrl": "' + dmg + '"'));
+  assert.ok(home.includes('href="' + dmg + '.sha256"'));
+  assert.ok(home.includes('href="' + release + '">Download from GitHub</a>'));
+  for (const file of ['SKILL.md', 'llms.txt']) {
+    assert.ok(read(file).includes(dmg + '.sha256'), file);
+    assert.ok(read(file).includes(release), file);
+  }
   const watched = readdirSync(new URL('../../site/watch/', import.meta.url), {withFileTypes:true})
     .filter(entry => entry.isDirectory()).map(entry => 'watch/' + entry.name + '/');
   for (const dir of ['', 'privacy/', 'support/', 'terms/', ...watched]) {
     const html = read(dir + 'index.html');
-    assert.equal(html.split('<script src="/downloads.js" defer>').length, 2, dir);
+    assert.equal(html.split('<script src="' + script + '" defer>').length, 2, dir);
     const qa = page('/' + dir + '?qa=1');
     const after = page('/', {session:qa.sessionStorage});
     after.click();
@@ -85,10 +96,26 @@ test('only the version leaves the page, with no credentials, referrer or retry',
   assert.doesNotThrow(() => page('/', {fetch() { throw new Error('blocked'); }}).click());
 });
 
+test('a direct GitHub installer fallback honors the same exclusions as the download host', () => {
+  const p = page();
+  p.click(githubDmg);
+  assert.deepEqual(p.requests.map(r => r.body), [version]);
+  const local = store();
+  page('/privacy/#exclude-downloads', {local});
+  for (const excluded of [page('/?qa=1'),page('/',{local})]) {
+    excluded.click(githubDmg);
+    assert.deepEqual(excluded.requests, []);
+  }
+});
+
 test('no synthetic, cancelled, hidden, inactive or non-download clicks', () => {
   const p = page();
-  for (const href of [null, dmg+'.sha256', dmg+'?test', dmg+'#fragment', dmg.replace('github.com','github.com.invalid'),
-    dmg.replace('-notarized',''), dmg.replace('/v'+version+'/', '/v0.0.0/'), dmg.replace('https:', 'http:')]) p.click(href);
+  for (const href of [null, release, dmg+'.sha256', dmg+'?test', dmg+'#fragment',
+    dmg.replace('tailrove.com','tailrove.com.invalid'), dmg.replace('https:', 'http:'),
+    dmg.replace(version, 'latest'), dmg.replace(version, version+'-rc.1'),
+    dmg.replace(version, version+'-arm64-notarized'),
+    githubDmg.replace('github.com','github.com.invalid'), githubDmg.replace('-notarized',''),
+    githubDmg.replace('/v'+version+'/', '/v0.0.0/'), githubDmg+'.sha256']) p.click(href);
   for (const event of [{isTrusted:false},{defaultPrevented:true},{button:1},{button:2}]) p.click(dmg,event);
   p.document.visibilityState = 'hidden';
   p.click();
@@ -161,4 +188,19 @@ test('storage failures and unknown flags never count or falsely confirm an exclu
   const homeTab = page('/', {session});
   homeTab.click();
   assert.deepEqual(homeTab.requests, []);
+});
+
+test('first connection stays visible and advanced setup is optional', () => {
+  const setup = home.match(/<section class="setup" id="install">([\s\S]*?)<\/section>/)[1];
+  const steps = setup.match(/<ol>([\s\S]*?)<\/ol>/)[1].split(/<li[ >]/).slice(1);
+  assert.equal(steps.length, 3);
+  assert.match(steps[0], /TailRove.*[\s\S]*Applications/);
+  assert.match(steps[1], /id="remote-setup"[\s\S]*TailRemote Server/);
+  assert.match(steps[2], /Discover/);
+  for (const id of ['connection-help','verify-download','agent-install']) {
+    assert.ok(setup.includes('<details id="' + id + '">'));
+  }
+  assert.ok(setup.includes('href="/watch/quick-connect/"'));
+  assert.ok(setup.includes('shasum -a 256 -c TailRove-' + version + '.dmg.sha256'));
+  assert.ok(!setup.split('<details')[0].includes('shasum'));
 });

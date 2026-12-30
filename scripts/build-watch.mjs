@@ -20,7 +20,7 @@ const media = 'https://media.tailrove.com/web/videos';
 const published = '2026-12-25T19:11:56Z';
 // Reuse unchanged styles and scripts across pages and app releases.
 const version = file => file + '?v=' + createHash('sha256').update(readFileSync(file)).digest('hex').slice(0,12);
-const versionAssets = html => html.replace(/(href|src)="(\/?)(style\.css|guide\.css|app\.js)(?:\?v=[^"]+)?"/g,
+const versionAssets = html => html.replace(/(href|src)="(\/?)(style\.css|guide\.css|app\.js|downloads\.js)(?:\?v=[^"]+)?"/g,
   (_,attr,base,file) => attr + '="' + base + version(file) + '"');
 const page = versionAssets(read('index.html'));
 const images = page.match(/data-poster="(https:\/\/media\.tailrove\.com\/web\/images-[a-f0-9]{16}\/)cover-1024\.webp"/)[1];
@@ -169,7 +169,7 @@ function watch(f, next, index) {
   <script type="application/ld+json">
   ${JSON.stringify(json,null,2).replaceAll('\n','\n  ').replaceAll('<','\\u003c')}
   </script>
-  <script src="/downloads.js" defer></script>
+  <script src="/${version('downloads.js')}" defer></script>
   <script src="/${version('watch.js')}" defer></script>
 </head>
 <body>

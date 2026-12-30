@@ -786,7 +786,7 @@ if (navigator.clipboard?.writeText) {
 // Keep native details open until the closing animation finishes, including in WebKit.
 const transitions = new WeakMap();
 function setAnswer(item, expand) {
-  const answer = item.querySelector('p');
+  const answer = item.querySelector(':scope > summary + *');
   const running = transitions.get(item);
   if (reduceMotion.matches || !answer.animate) {
     running?.cancel();
@@ -817,7 +817,7 @@ function setAnswer(item, expand) {
     animation.cancel();
   };
 }
-for (const item of document.querySelectorAll('#faq details')) {
+for (const item of document.querySelectorAll('#faq details, .setup details')) {
   item.querySelector('summary').addEventListener('click', event => {
     event.preventDefault();
     setAnswer(item, !item.open || item.hasAttribute('data-closing'));
@@ -826,7 +826,7 @@ for (const item of document.querySelectorAll('#faq details')) {
 
 function followLink() {
   const target = document.getElementById(location.hash.slice(1));
-  if (target?.matches('#faq details')) setAnswer(target, true);
+  if (target?.matches('#faq details, .setup details')) setAnswer(target, true);
   const article = target?.closest('[data-films]');
   if (!article || !rows.size) return;
   clearSearch();

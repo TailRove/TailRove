@@ -10,6 +10,16 @@ Use another Mac as if you were sitting in front of it. TailRove runs on Apple si
 
 [Connecting from somewhere else?](https://tailrove.com/#install) Already using TailRove? Choose **TailRove → Check for Updates…**.
 
+### Install with Homebrew
+
+For a new installation, you can use [Homebrew](https://brew.sh/) instead of the disk image in step 2. Run this command on the Mac in front of you.
+
+```sh
+brew install --cask mriverodorta/tap/tailrove
+```
+
+Open **TailRove** from Applications and continue with step 3. The other Mac still needs TailRemote Server. The [TailRove tap](https://github.com/mriverodorta/homebrew-tap) includes update and removal instructions.
+
 <details>
 <summary>Technical details</summary>
 
@@ -415,6 +425,7 @@ Keep the original **TailRemote Client Release Signing** identity and its encrypt
 2. Run `scripts/prepare-transition-test.sh "$VERSION" "$KIT"` with a fresh absolute destination. Then run `bash "$KIT/test.sh"` on each test Mac. The kit compiles the updater from each original Git tag and uses the released disk images. It simulates the GitHub metadata and checks the real signatures, installation, rollback, launch and cleanup. Keep the kit private and remove it after verification.
 3. Tag the tested commit. Use `scripts/draft-mac-release.sh "$VERSION" "$NOTES"` with the matching release notes. This checks both signatures, both notarization tickets, checksums and embedded bytes. Compare all four draft asset digests before making the release latest. Link manual downloads only to the notarized DMG.
 4. After publication, verify the live transition with `scripts/test-hosted-upgrade.sh 1.9.1 "$VERSION"`. For two Developer ID builds use `scripts/test-hosted-upgrade.sh --developer-id OLD_VERSION NEW_VERSION`. The exact certificate remains pinned. Future certificate rotations require their own reviewed migration.
+5. After publishing the website installer, update the version and SHA-256 in the [Homebrew cask](https://github.com/mriverodorta/homebrew-tap/blob/main/Casks/tailrove.rb). Verify the website DMG against the signed release before updating the tap. Run `brew style Casks/tailrove.rb` in the tap, then check the published cask with `brew audit --strict --cask mriverodorta/tap/tailrove` and `brew livecheck --cask mriverodorta/tap/tailrove`. Test installation and removal in an isolated Homebrew prefix.
 
 #### Private development updates
 

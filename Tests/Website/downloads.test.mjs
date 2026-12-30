@@ -204,3 +204,20 @@ test('first connection stays visible and advanced setup is optional', () => {
   assert.ok(setup.includes('shasum -a 256 -c TailRove-' + version + '.dmg.sha256'));
   assert.ok(!setup.split('<details')[0].includes('shasum'));
 });
+
+test('Homebrew stays optional and its tap link never counts as an installer download', () => {
+  const tap = 'https://github.com/mriverodorta/homebrew-tap';
+  const command = 'brew install --cask mriverodorta/tap/tailrove';
+  const setup = home.match(/<section class="setup" id="install">([\s\S]*?)<\/section>/)[1];
+  const option = setup.match(/<details id="homebrew">([\s\S]*?)<\/details>/)[1];
+  assert.ok(setup.indexOf(command) > setup.indexOf('</ol>'));
+  assert.ok(option.includes('<code>' + command + '</code>'));
+  assert.match(option, /class="command">.*<button type="button".*>Copy command<\/button>/);
+  assert.ok(option.includes('href="' + tap + '"'));
+  assert.match(option, /TailRemote Server/);
+  assert.match(option, /Check for Updates/);
+  assert.ok(read('llms.txt').includes(command));
+  const p = page('/#homebrew');
+  p.click(tap);
+  assert.deepEqual(p.requests, []);
+});

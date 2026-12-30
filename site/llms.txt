@@ -12,6 +12,7 @@ The viewer supports keyboard capture, text and link sharing, audio, multiple mon
 
 - [TailRove 1.10.2 for Mac](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.2): The folded R menu bar icon adapts to light and dark backgrounds. Enable saved computers in Settings → General.
 
+- [Optional Homebrew install](https://tailrove.com/#homebrew): Run `brew install --cask mriverodorta/tap/tailrove` on the viewing Mac. [View the tap](https://github.com/mriverodorta/homebrew-tap).
 - [Installation skill](https://tailrove.com/SKILL.md): Instructions for an agent installing the viewer on a Mac.
 - [Mac installer](https://downloads.tailrove.com/TailRove-1.10.2.dmg) and [SHA-256 checksum](https://downloads.tailrove.com/TailRove-1.10.2.dmg.sha256).
 - [Manual setup](https://tailrove.com/#install): Install TailRove here, start TailRemote Server on the other Mac and double-click it in Discover.

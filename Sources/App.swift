@@ -81,9 +81,12 @@ struct TailRoveApp: App {
             }
         }
         Settings { ViewerSettings(windows: windows) }
-        MenuBarExtra(ViewerUpdate.displayName, systemImage: "macwindow.on.rectangle",
-                     isInserted: .constant(windows.running || showMenu)) {
+        MenuBarExtra(isInserted: .constant(windows.running || showMenu)) {
             WindowMenu(windows: windows)
+        } label: {
+            Image(nsImage: TailRoveMark.menuBarIcon)
+                .renderingMode(.template)
+                .accessibilityLabel(Text(ViewerUpdate.displayName))
         }
     }
 }

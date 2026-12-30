@@ -2,6 +2,42 @@ import SwiftUI
 
 /// The same folded R as Brand/TailRove.svg. Keep the tile legible down to 16 points.
 struct TailRoveMark: View {
+    // A one-point gap keeps the ribbon fold visible without the Dock icon's colors.
+    static let menuBarIcon: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.setFillColor(gray: 0, alpha: 1)
+            context.move(to: CGPoint(x: 1, y: 17))
+            context.addLine(to: CGPoint(x: 5.5, y: 4))
+            context.addLine(to: CGPoint(x: 2.6, y: 4))
+            context.addLine(to: CGPoint(x: 3.15, y: 2.55))
+            context.addQuadCurve(to: CGPoint(x: 5.5, y: 1), control: CGPoint(x: 3.69, y: 1))
+            context.addLine(to: CGPoint(x: 12.3, y: 1))
+            context.addCurve(to: CGPoint(x: 13.59, y: 10.86),
+                             control1: CGPoint(x: 18.85, y: 1), control2: CGPoint(x: 19.35, y: 8.55))
+            context.addLine(to: CGPoint(x: 7.7, y: 13.1))
+            context.addLine(to: CGPoint(x: 8.94, y: 9.51))
+            context.addLine(to: CGPoint(x: 12.01, y: 8.34))
+            context.addCurve(to: CGPoint(x: 11.8, y: 4),
+                             control1: CGPoint(x: 14.49, y: 7.39), control2: CGPoint(x: 14.4, y: 4))
+            context.addLine(to: CGPoint(x: 9.3, y: 4))
+            context.addLine(to: CGPoint(x: 5.5, y: 15))
+            context.addQuadCurve(to: CGPoint(x: 2.89, y: 17), control: CGPoint(x: 4.8, y: 17))
+            context.closePath()
+
+            context.move(to: CGPoint(x: 9.86, y: 13.54))
+            context.addLine(to: CGPoint(x: 13.5, y: 12.15))
+            context.addLine(to: CGPoint(x: 16.9, y: 17))
+            context.addLine(to: CGPoint(x: 13.46, y: 17))
+            context.addQuadCurve(to: CGPoint(x: 11.19, y: 15.65), control: CGPoint(x: 12, y: 17))
+            context.closePath()
+            context.fillPath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
     var body: some View {
         Canvas { context, size in
             let scale = min(size.width, size.height) / 256

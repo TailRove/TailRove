@@ -44,5 +44,5 @@ hdiutil detach -quiet "$work/mount"
 mounted=false
 [[ "$(git rev-parse "v$version^{commit}")" == "$(git rev-parse HEAD)" ]]
 gh release create "v$version" --repo mriverodorta/TailRove --draft --verify-tag --notes-file "$notes" \
-    --title "TailRove $version" "$out/$modern" "$out/$modern.sha256" \
-    "$out/$legacy#Automatic update only · original signing identity" "$out/$legacy.sha256"
+    --title "TailRove $version" "$out/$modern#Download TailRove for Mac (Apple silicon)" "$out/$modern.sha256#SHA-256 · Mac installer" \
+    "$out/$legacy#Automatic updates only · Legacy versions" "$out/$legacy.sha256#SHA-256 · Automatic update package"

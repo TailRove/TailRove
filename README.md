@@ -1,12 +1,26 @@
 # TailRove
 
-[Download for Mac](https://github.com/mriverodorta/TailRove/releases/download/v1.10.1/TailRove-1.10.1-arm64-notarized.dmg) · [What’s new in 1.10.1](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [Installation guide](https://tailrove.com/#install)
+[Download for Mac](https://tailrove.com/#install) · [What’s new in 1.10.2](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [GitHub releases](https://github.com/mriverodorta/TailRove/releases/latest)
 
-**TailRove 1.10.1** introduces the Midnight Ribbon installer. Drag TailRove to Applications to install it. Both the installer and the app carry Apple notarization tickets. Already using TailRove? Choose **TailRove → Check for Updates…**. [Read the migration notes](#moving-from-tailremote-client).
+Use another Mac as if you were sitting in front of it. TailRove runs on Apple silicon Macs with macOS 14 or later.
+
+1. On the Mac you want to control, open [TailRemote Server](https://github.com/LewisOrton/tailremote). Allow screen recording and control when asked.
+2. On the Mac in front of you, open the TailRove download. Drag TailRove to Applications and open it.
+3. On the same trusted network, enable Direct Network on the remote Mac. In TailRove, double-click that Mac in **Discover**. Paste its link if asked.
+
+[Connecting from somewhere else?](https://tailrove.com/#install) Already using TailRove? Choose **TailRove → Check for Updates…**.
+
+<details>
+<summary>Technical details</summary>
 
 Independent native SwiftUI viewer for Apple Silicon Macs running macOS 14 or later. The viewer supports Tailscale HTTPS and trusted LAN connections, WebRTC for hardware HEVC or H.264 video and input, and AVFoundation for rendering with a Metal fallback. The remote session runs without a browser or WebView. The viewer does not serve a desktop. First-party app code uses Swift with SwiftUI, AppKit and system frameworks. The embedded native WebRTC library includes Objective-C and C++. The release build checks that both Mach-O binaries contain only arm64 code.
 
+</details>
+
 ## Install the stable release
+
+<details>
+<summary>Upgrading an older installation</summary>
 
 ### Moving from TailRemote Client
 
@@ -14,18 +28,23 @@ Disconnect all viewers before updating. Version 1.8.0 introduced the TailRove na
 
 **Finder name in 1.9.4** — The first normal launch after updating renames an existing `TailRemote Client.app` to `TailRove.app` in the same Applications folder. The updater still checks the original path before reopening. The rename keeps the bundle identifier, signing identity, settings and pairing files. If the app belongs to another user, the folder is not writable, recovery is incomplete or the new name already exists, TailRove keeps the old filename. Shortcuts that store an absolute path may need updating.
 
-**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download **TailRove-1.10.1-arm64-notarized.dmg** or the latest stable TailRove image and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
+**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download **TailRove-1.10.2-arm64-notarized.dmg** or the latest stable TailRove image and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
 
 **Already on TailRove?** Choose **TailRove → Check for Updates…**, then **Install Now** or **Install on Restart**. Versions 1.9.2 and later update directly. Public versions 1.8.0 through 1.9.1 automatically use the transition package, even when skipping releases. The transition verifies and opens the Developer ID viewer in place. macOS may ask you to approve access again. If the launch check fails, reopen the viewer to retry.
 
-### Download and verify
+</details>
 
-1. Download the Apple silicon DMG ending in `-notarized.dmg` and matching SHA-256 file from the [latest stable release](https://github.com/mriverodorta/TailRove/releases/latest). Run the separate [TailRemote](https://github.com/LewisOrton/tailremote) host on the remote computer.
-2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.10.1-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
+<details>
+<summary>Manual download and verification</summary>
+
+1. Choose **Download TailRove for Mac (Apple silicon)** and **SHA-256 · Mac installer** from the [latest stable release](https://github.com/mriverodorta/TailRove/releases/latest). Run the separate [TailRemote](https://github.com/LewisOrton/tailremote) host on the remote computer.
+2. Compare the DMG with the published digest before opening it. From the download directory, run `shasum -a 256 -c TailRove-1.10.2-arm64-notarized.dmg.sha256`, substituting the version you downloaded. The release certificate SHA-256 fingerprint is `BC:4C:55:DC:4A:C0:5F:80:35:79:22:5A:AD:EA:B8:4E:B9:4D:0D:3C:98:25:7A:02:89:ED:93:D9:0D:B8:71:6E`.
 3. Copy **TailRove** into Applications. If you already have a local development build, keep it and install the public copy in your personal `~/Applications` folder. Public builds use their own settings, pairing records and macOS permission identity. Eject the disk image.
 4. Open TailRove. The app and disk image each carry a Developer ID signature and an Apple notarization ticket. Keep Gatekeeper enabled. Stop if macOS reports damage or malware. The other image, without `-notarized`, serves only the old updater.
 
 Open **TailRove → About TailRove** for matching source, the AGPL license, WebRTC license and bundled third-party notices. The menu bar companion also offers **About TailRove**.
+
+</details>
 
 ## Connect
 
@@ -390,7 +409,7 @@ Private receipts live in `.build/developer-id/<version>/app-notary/` for the app
 
 **Required transition for every stable release**
 
-Keep the original **TailRemote Client Release Signing** identity and its encrypted backup. Never commit credentials or export files. The old updater only sees the latest stable GitHub release. It requires the original filename and certificate. Every stable tag needs both DMGs and their checksums, even if nobody installed the preceding version.
+Keep the original **TailRemote Client Release Signing** identity and its encrypted backup. Never commit credentials or export files. The old updater only sees the latest stable GitHub release. It requires the original filename and certificate. Every stable tag needs both DMGs and their checksums, even if nobody installed the preceding version. Keep the GitHub filenames unchanged. Labels are independent of the URLs. Versions 1.9.2 through 1.10.1 require the exact `-arm64-notarized.dmg` filename. Starting with 1.10.2 the updater also accepts an exact `TailRove-<version>.dmg` GitHub asset if the standard one is absent.
 
 1. Run `scripts/signing-transition.sh "$VERSION"` after notarization. The original signer seals a one-shot app around the exact stapled DMG. Signed metadata pins the SHA-256 digest, identifier, Developer ID chain, team, leaf, build and version. Only the transition executable can authorize this change. The final viewer uses the old signer solely to recognize its backup during cleanup.
 2. Run `scripts/prepare-transition-test.sh "$VERSION" "$KIT"` with a fresh absolute destination. Then run `bash "$KIT/test.sh"` on each test Mac. The kit compiles the updater from each original Git tag and uses the released disk images. It simulates the GitHub metadata and checks the real signatures, installation, rollback, launch and cleanup. Keep the kit private and remove it after verification.

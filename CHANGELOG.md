@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.10.2](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.2) · A familiar face in the menu bar
+
+- Look for the folded R in your Mac’s menu bar. It follows light and dark mode.
+- The [setup guide](https://tailrove.com/#install) shows which app to put on each Mac and how to connect.
+- Choose **Download TailRove for Mac (Apple silicon)** on GitHub for a new installation. Existing users can choose **TailRove → Check for Updates…**. The updater still recognizes the same files, even if you skipped a release.
+- The updater can also recognize a shorter installer name on future GitHub releases. It still checks the file size, SHA-256 and signing identity.
+
 ## [1.10.1](https://github.com/mriverodorta/TailRove/releases/tag/v1.10.1) · Midnight Ribbon installer
 
 - Open the new Midnight Ribbon disk image and drag TailRove along the curved gold arrow to Applications. Finder shows just the app and the Applications shortcut.

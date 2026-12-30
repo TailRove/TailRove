@@ -49,7 +49,19 @@ struct GitHubRelease: Sendable {
     let size: Int
     let digest: String
     var page: URL { URL(string: "https://github.com/\(Self.repository)/releases/tag/v\(version)")! }
-    var image: URL { URL(string: Self.location(version))! }
+    private var usesShortName = false
+    var image: URL { URL(string: usesShortName ? Self.shortLocation(version) : Self.location(version))! }
+
+    init(version: String, notes: String, size: Int, digest: String) {
+        self.version = version
+        self.notes = notes
+        self.size = size
+        self.digest = digest
+    }
+
+    private static func shortLocation(_ version: String) -> String {
+        "https://github.com/\(repository)/releases/download/v\(version)/TailRove-\(version).dmg"
+    }
 
     static func location(_ version: String) -> String {
         // The original filename is reserved for pre-Developer-ID viewers.
@@ -97,14 +109,21 @@ struct GitHubRelease: Sendable {
 
     private static func validated(_ response: Response) throws -> Self {
         let text = String(response.tag_name.dropFirst())
-        let matches = response.assets.filter { $0.browser_download_url == location(text) && $0.state == "uploaded" }
+        // Labels are presentation only. Never select the legacy transition package by label.
+        let canonical = location(text)
+        let short = !response.assets.contains { $0.browser_download_url == canonical }
+            && ReleaseVersion(text).map { !$0.numbers.lexicographicallyPrecedes([1, 10, 2]) } == true
+        let expected = short ? shortLocation(text) : canonical
+        let matches = response.assets.filter { $0.browser_download_url == expected && $0.state == "uploaded" }
         guard matches.count == 1, let asset = matches.first, (1...64*1024*1024).contains(asset.size),
               let digest = asset.digest, digest.count == 71, digest.hasPrefix("sha256:"),
               digest.dropFirst(7).allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
             throw ViewerError("This release has no supported Apple silicon download. Check GitHub for details.")
         }
-        return Self(version: text, notes: String((response.body ?? "").prefix(6000)),
+        var release = Self(version: text, notes: String((response.body ?? "").prefix(6000)),
                     size: asset.size, digest: String(digest.dropFirst(7)).lowercased())
+        release.usesShortName = short
+        return release
     }
 
     static func check(current: String = installed) async throws -> Self? {

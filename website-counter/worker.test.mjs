@@ -5,7 +5,8 @@ import test from 'node:test';
 import worker from './worker.mjs';
 
 const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-const release = html.match(/href="https:\/\/github\.com\/mriverodorta\/TailRove\/releases\/download\/v([\d.]+)\/TailRove-\1-arm64-notarized\.dmg"/)[1];
+const release = html.match(/href="https:\/\/downloads\.tailrove\.com\/TailRove-([\d.]+)\.dmg"/)?.[1] ??
+  html.match(/href="https:\/\/github\.com\/mriverodorta\/TailRove\/releases\/download\/v([\d.]+)\/TailRove-\1-arm64-notarized\.dmg"/)[1];
 const db = new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
 const env = {
@@ -56,4 +57,19 @@ test('only count eligible website clicks against the published DMG', async t => 
   const rows = totals();
   assert.equal(rows.length, 1);
   assert.deepEqual({ ...rows[0] }, { day_utc: new Date().toISOString().slice(0,10), version: release, clicks: 8 });
+});
+
+test('recognize exact GitHub and website installer paths only', async t => {
+  let target;
+  t.mock.method(globalThis, 'fetch', async () => new Response(`<a href="${target}">`));
+  const primary = 'https://downloads.tailrove.com/TailRove-1.10.2.dmg';
+  const github = 'https://github.com/mriverodorta/TailRove/releases/download/v1.10.2/TailRove-1.10.2-arm64-notarized.dmg';
+  let writes = 0;
+  const mock = { ...env, COUNTS: { prepare: () => ({ bind: () => ({ run: () => writes++ }) }) } };
+  for (target of [primary + '.sha256', primary + '?alt', github.replace('-notarized', ''), primary.replace('downloads.', '')]) {
+    await worker.fetch(post('1.10.2'), mock);
+  }
+  assert.equal(writes, 0);
+  for (target of [primary, github]) await worker.fetch(post('1.10.2'), mock);
+  assert.equal(writes, 2);
 });

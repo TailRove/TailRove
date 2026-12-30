@@ -35,7 +35,9 @@ async function advertised(version) {
   });
   if (result.status !== 200) return false;
   const link = `https://github.com/mriverodorta/TailRove/releases/download/v${version}/TailRove-${version}-arm64-notarized.dmg`;
-  return (await result.text()).includes(`href="${link}"`);
+  const installer = `https://downloads.tailrove.com/TailRove-${version}.dmg`;
+  const html = await result.text();
+  return [link, installer].some(url => html.includes(`href="${url}"`));
 }
 
 export default {

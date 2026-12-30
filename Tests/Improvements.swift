@@ -387,6 +387,15 @@ private func checkReleaseFeed() throws {
           (try? response(size: 70_000_000)) == nil, (try? response(size: 0)) == nil,
           (try? release.validate(Data("abd".utf8))) == nil else { throw ViewerError("Release feed checks failed") }
     try release.validate(Data("abc".utf8))
+    let clean = "https://github.com/mriverodorta/TailRove/releases/download/v1.10.2/TailRove-1.10.2.dmg"
+    guard let short = try response("v1.10.2", url: clean), short.image.absoluteString == clean,
+          (try? response("v1.10.1", url: clean.replacingOccurrences(of: "1.10.2", with: "1.10.1"))) == nil,
+          (try? response("v1.10.2", url: "https://downloads.tailrove.com/TailRove-1.10.2.dmg")) == nil,
+          (try? response("v1.10.2", url: clean + "?other")) == nil,
+          (try? response("v1.10.2", url: clean, size: 0)) == nil else {
+        throw ViewerError("Short GitHub installer name checks failed")
+    }
+    try short.validate(Data("abc".utf8))
     for tag in ["1.9.2", "1.10.0", "2.0.0"] {
         let name = GitHubRelease.location(tag)
         let old = name.replacingOccurrences(of: "-notarized.dmg", with: ".dmg")

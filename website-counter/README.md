@@ -1,7 +1,7 @@
 # Website download counts
 
 This optional Cloudflare Worker counts eligible clicks on the Mac installer at
-tailrove.com. The website always links directly to GitHub. The app, updater,
+tailrove.com. The website links directly to the installer on downloads.tailrove.com. Older pages link to GitHub. The app, updater,
 command-line downloads, and GitHub releases do not call this Worker.
 
 ## Read the counts
@@ -38,7 +38,7 @@ eliminate deliberate forgeries. Do not use these numbers for billing.
 - Use <https://tailrove.com/?qa=1> for manual and automated website tests in
   the same tab. For automation, also block or intercept the counter URL before
   navigation. Never submit production clicks as a release check.
-- Keep testing actual downloads via direct GitHub URLs. Check checksum links
+- Keep testing actual downloads via direct installer URLs. Check checksum links
   independently. No app or updater changes are needed.
 
 ## Maintain the Worker
@@ -47,7 +47,7 @@ Use Node 24 or later and Wrangler 4. From this directory, run
 `node --test worker.test.mjs` and `wrangler deploy --dry-run --no-autoconfig`.
 Tests run against an in-memory database and the repository's homepage.
 The Worker confirms the version against the live homepage, so changing a
-release version needs no Worker deployment. Keep the canonical GitHub
+release version needs no Worker deployment. Keep the canonical
 installer URL and the link pattern in sync with the website.
 
 For an authorized deployment, sign in with Wrangler and confirm the account.

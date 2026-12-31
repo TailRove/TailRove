@@ -1,6 +1,6 @@
 # TailRove changelog
 
-## Unreleased
+## [1.11.0](https://github.com/TailRove/TailRove/releases/tag/v1.11.0) · Smoother playback and easier Mac setup
 
 ### Smoother video over Wi-Fi
 

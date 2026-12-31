@@ -20,12 +20,14 @@ struct DisplayBarrier {
     private var warned = false
 
     private let limit: Int?
+    private let settle: Duration
     private var confirmedSize: CGSize?
     private var lastProbe: ContinuousClock.Instant?
-    init(count: Int, display: Host.Display?, limit: Int? = nil) {
+    init(count: Int, display: Host.Display?, limit: Int? = nil, extendedReserve: Bool = false) {
         self.count = count
         self.display = display
         self.limit = limit
+        settle = extendedReserve ? .seconds(FramePacing.recoveryDelay + 0.010) : .milliseconds(120)
     }
 
     private func matches(_ size: CGSize) -> Bool {
@@ -70,7 +72,7 @@ struct DisplayBarrier {
             return false
         }
         if first == nil { first = now }
-        return first.map { now - $0 >= .milliseconds(120) } ?? false
+        return first.map { now - $0 >= settle } ?? false
     }
 
     mutating func shouldWarn(_ now: ContinuousClock.Instant) -> Bool {
@@ -85,6 +87,13 @@ struct DisplayBarrier {
     func configureVirtual(_ mode: ScreenMode, create: Bool) async throws -> Host.Display
     func resetVirtual(remove: Bool) async throws
     func selectDisplay(_ id: String, session: String) async throws
+    func selectDisplay(_ id: String, session: String, target: StreamTarget?) async throws
+}
+
+extension DisplayAPI {
+    func selectDisplay(_ id: String, session: String, target: StreamTarget?) async throws {
+        try await selectDisplay(id, session: session)
+    }
 }
 
 // The host has a single shared virtual display. Only remove one we created,
@@ -110,6 +119,12 @@ struct DisplayBarrier {
     }
     var createdVirtual: Bool { change?.created == true }
     private(set) var ownsExtension = false
+    var controlScope: (() -> ViewerScope?)?
+    var viewScope: (() -> ViewerScope?)?
+    private func canConfigure(_ host: Host) -> Bool {
+        if let controlScope { return controlScope()?.matches(host) == true }
+        return exclusive(host)
+    }
     var workspace: ((WorkspaceAction) async -> Bool)?
     var prepareArrangement: (() -> Void)?
     var restoreWindows = true
@@ -153,9 +168,10 @@ struct DisplayBarrier {
         if !changing { changing = true; onTransition?(.begin) }
     }
 
+    var currentTarget: (() -> StreamTarget?)?
     private func select(_ id: String) async throws {
         begin()
-        try await api.selectDisplay(id, session: session)
+        try await api.selectDisplay(id, session: session, target: currentTarget?())
         accepted = id
         onSelection?(id)
     }
@@ -271,7 +287,8 @@ struct DisplayBarrier {
         let host = try await status()
         let physical = host.displays.filter { $0.kind == .physical }.map(\.id)
         guard !closing, manual == anchor, !changing, !deferred, (change == nil || ownsExtension || manuallySized),
-              exclusive(host), host.platform == "macos",
+              (host.displays.contains(where: { $0.kind == .virtual }) && viewScope?()?.matches(host) == true ||
+               canConfigure(host)), host.platform == "macos",
               physical.contains(anchor), standalone || physical.count == 1 else {
             throw ViewerError("Check the displays and close other sessions before extending this Mac.")
         }
@@ -304,7 +321,7 @@ struct DisplayBarrier {
         change = (row, true)
         guard mode.matches(row) else { throw ViewerError("The host could not match this resolution.") }
         let updated = try await status()
-        guard exclusive(updated), updated.displays.count == physical.count + 1,
+        guard canConfigure(updated), updated.displays.count == physical.count + 1,
               updated.displays.filter({ $0.kind == .physical }).map(\.id).sorted() == physical.sorted(),
               updated.displays.contains(where: { row.sameMode(as: $0) }) else {
             throw ViewerError("The remote displays changed during setup.")
@@ -367,8 +384,9 @@ struct DisplayBarrier {
         defer { if !configured { manual = previous } }
         let host = try await status()
         let allowed = Set([session, additionalSession].compactMap { $0 })
-        guard host.platform == "macos", let sessions = host.sessions, sessions.count == allowed.count,
-              Set(sessions.map(\.id)) == allowed, additionalSession != session else {
+        guard host.platform == "macos", let sessions = host.sessions, additionalSession != session,
+              allowed.isSubset(of:Set(sessions.map(\.id))),
+              controlScope != nil ? canConfigure(host) : sessions.count == allowed.count else {
             throw ViewerError("Close other sessions before resizing the virtual display.")
         }
         guard host.displays.contains(where: { $0.id == active }),
@@ -413,7 +431,7 @@ struct DisplayBarrier {
 
         func checkedHost() async throws -> Host {
             let host = try await status()
-            guard host.platform == "macos", exclusive(host) else {
+            guard host.platform == "macos", exclusive(host), canConfigure(host) else {
                 throw ViewerError("Close other sessions before removing the virtual display.")
             }
             guard host.displays.filter({ $0.kind == .virtual }).count == 1,
@@ -507,7 +525,7 @@ struct DisplayBarrier {
         }
         let virtual = host.displays.first { $0.id == "virtual" && $0.isVirtual == true }
         if virtual.map(mode.matches) != true {
-            guard host.platform == "macos", host.sessions?.count == 1, exclusive(host), virtual != nil || !host.displays.contains(where: {
+            guard host.platform == "macos", host.sessions?.count == 1, canConfigure(host), virtual != nil || !host.displays.contains(where: {
                 $0.isVirtual == true || $0.id == "virtual"
             }) else {
                 throw ViewerError("Cannot change a shared or unsupported display. Keeping the original view.")

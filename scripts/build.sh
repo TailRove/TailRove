@@ -54,6 +54,11 @@ fw="$work/WebRTC.xcframework/macos-x86_64_arm64"
 common=(-swift-version 5 -target arm64-apple-macosx14.0 -module-cache-path "${VIEWER_MODULE_CACHE:-$work/modules}")
 rtc=(-F "$fw" -framework WebRTC -Xlinker -rpath -Xlinker "$fw")
 compile_core -enable-testing -D VIEWER_TESTS
+if $test_only; then
+    swiftc "${common[@]}" "${core_module[@]}" -swift-version 6 -warnings-as-errors -parse-as-library \
+        Tests/DirectApproval.swift -o "$work/approval"
+    python3 -B Tests/direct-approval.py "$work/approval"
+fi
 swiftc "${common[@]}" "${core_module[@]}" Sources/Protocol.swift Tests/Checks.swift -o "$work/checks"
 "$work/checks"
 swiftc "${common[@]}" "${core_module[@]}" Sources/{Protocol,LocalNetwork,LANPasscodes}.swift Tests/PasscodeTests.swift -o "$work/passcodes"

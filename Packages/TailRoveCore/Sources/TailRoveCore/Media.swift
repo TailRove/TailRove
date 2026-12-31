@@ -61,9 +61,14 @@ public enum PlaybackMode: String, CaseIterable, Codable, Sendable {
 // to be synchronized with the other. A late batch consumes the reserve;
 // its following closely spaced frames rebuild it at the source cadence.
 public struct FramePacing: Sendable {
-    public init() {}
-    // Keep the presentation queue shorter than the display-switch input barrier.
+    // Only opt in with a bounded renderer queue and a matching input barrier.
+    public init(extendedReserve: Bool = false) { self.extendedReserve = extendedReserve }
+    private let extendedReserve: Bool
     public static let maxDelay = 0.115
+    public static let recoveryDelay = 0.180
+    private var lastPause: Double?
+    private var repeatedUntil = 0.0
+    private var pauseDepth = 0.0
     private var lastSource: Double?
     private var lastArrival: Double?
     private var lastDue: Double?
@@ -83,6 +88,9 @@ public struct FramePacing: Sendable {
         peak = 0
         lateness = 0
         holdUntil = 0
+        lastPause = nil
+        repeatedUntil = 0
+        pauseDepth = 0
     }
 
     public mutating func rendererFull() {
@@ -91,16 +99,31 @@ public struct FramePacing: Sendable {
         if let lastArrival { pressureUntil = lastArrival + 5 }
     }
 
-    public mutating func schedule(source: Double, now: Double, mode: PlaybackMode, jitter: Double) -> Double {
+    public mutating func schedule(source: Double, now: Double, mode: PlaybackMode, jitter: Double,
+                                  queueCapacity: Int? = nil) -> Double {
         let interval = source - (lastSource ?? source)
         let elapsed = now - (lastArrival ?? now)
-        let continuous = interval > 0 && interval < 0.2 && elapsed >= 0 && elapsed < 0.25
+        let stallLimit = extendedReserve && interval < 0.05 ? 0.40 : 0.25
+        let continuous = interval > 0 && interval < 0.2 && elapsed >= 0 && elapsed < stallLimit
+        let ceiling = extendedReserve ? Self.recoveryDelay : Self.maxDelay
         if continuous {
             // Average source time independently for each display. The source
             // can vary between 60 and 30 FPS as capture conditions change.
             cadence += (min(interval, 0.1) - cadence) / 16
             // Let the transit baseline follow sustained changes in path delay.
             lateness = min(0.25, max(0, lateness + elapsed - interval * 1.01))
+            // Low average packet jitter can hide near-periodic delivery stalls.
+            // Require source motion and two separate pauses. A quiet desktop
+            // advances both clocks together and must not build a reserve.
+            pauseDepth = max(0, pauseDepth - (now > repeatedUntil ? 0.040 : 0.010) * elapsed)
+            if extendedReserve, mode != .interactive, cadence < 0.045,
+               elapsed - interval > 0.045, elapsed > 2 * cadence {
+                if let lastPause, (0.2...1.35).contains(now - lastPause) {
+                    repeatedUntil = now + 1.5
+                }
+                lastPause = now
+                pauseDepth = max(pauseDepth, min(ceiling, elapsed - interval + 0.012))
+            }
             if lateness >= peak {
                 peak = lateness
                 holdUntil = now + 0.85
@@ -111,13 +134,13 @@ public struct FramePacing: Sendable {
             // Idle desktop, timestamp reset or a new stream.
             pressureUntil = 0
             cadence = tick
-            lateness = 0
-            peak = 0
+            pathChanged()
             drainingUntil = nil
         }
 
-        let limit: Double
-        let reserve: Double
+        let recovering = now < repeatedUntil && now >= pressureUntil
+        var limit: Double
+        var reserve: Double
         switch mode {
         case .interactive:
             limit = 0
@@ -129,10 +152,33 @@ public struct FramePacing: Sendable {
             limit = now < pressureUntil ? min(Self.maxDelay, 5 * tick) : Self.maxDelay
             reserve = max(min(0.100, max(0.033, jitter * 2.5)), peak + 0.006)
         }
+        if recovering, mode != .interactive {
+            limit = mode == .smooth ? ceiling : Self.maxDelay
+            reserve = max(reserve, pauseDepth)
+        }
+        // Keep one free slot for the arriving surface on fast or large displays.
+        let capacity = queueCapacity.map { Double(max(1, $0) - 1) * tick } ?? ceiling
+        limit = min(limit, capacity)
         let target = max(0, min(limit, reserve) - lateness)
         var due = now + target
         if continuous, let lastDue, let lastArrival {
-            if limit > 0, peak > limit, mode == previousMode, drainingUntil == nil {
+            if extendedReserve, limit > 0, mode == previousMode, cadence < 0.045,
+               (recovering || peak > limit || lastDue - now > limit) {
+                // A burst can contain alternating short and long RTP intervals.
+                // Follow the measured cadence, rebuilding the reserve gradually.
+                // Drain gradually when the target falls. When the stall exceeds
+                // our entire budget, spread the deficit over the catch-up batch.
+                let period = min(0.042, max(tick * 0.75, cadence))
+                let ideal = lastDue + period
+                let correction = min(period * 0.15, max(-period * 0.10, (due - ideal) * 0.16))
+                let budget = min(capacity, mode == .balanced ? Self.maxDelay : ceiling)
+                // Scale the recoverable time between frames. WebRTC has already
+                // spaced some of the burst before handing frames to the renderer.
+                let scale = max(0.45, min(1, budget / max(peak, 0.001)))
+                let spacing = lateness > period && elapsed < period && scale < 1
+                    ? elapsed + (period - elapsed) * scale : period + correction
+                due = max(now, min(now + budget, lastDue + spacing))
+            } else if limit > 0, peak > limit, mode == previousMode, drainingUntil == nil {
                 // A pause longer than the buffer can leave several frames
                 // arriving together, with very uneven source intervals. Spend
                 // at most half the remaining reserve on each, allowing one
@@ -149,16 +195,16 @@ public struct FramePacing: Sendable {
                 due = max(now, min(now + limit, ideal + adjustment))
             }
             if previousMode != mode {
-                drainingUntil = lastDue + interval * 0.8 > due ? now + 0.6 : nil
+                drainingUntil = lastDue + interval * 0.8 > due ? now + (extendedReserve ? 1.0 : 0.6) : nil
             }
             if let deadline = drainingUntil, now < deadline, lastDue + interval * 0.8 > due {
-                due = min(now + Self.maxDelay, lastDue + min(0.040, interval * 0.8))
+                due = min(now + ceiling, lastDue + min(0.040, interval * 0.8))
             } else {
                 drainingUntil = nil
             }
         }
-        if let lastDue, lastDue > now, lastDue <= now + Self.maxDelay {
-            due = min(now + Self.maxDelay, max(lastDue + 0.0001, due))
+        if let lastDue, lastDue > now, lastDue <= now + ceiling {
+            due = min(now + ceiling, max(lastDue + 0.0001, due))
         }
         previousMode = mode
         lastSource = source
@@ -173,18 +219,35 @@ public struct FrameIntervals: Sendable {
     private var previous: Double?
     private var gaps = [Double]()
     private var maximum = 0.0
+    private var longGaps = 0
+    public struct Summary: Sendable {
+        public let p95, maximum: Double
+        public let over80ms: Int
+        public let consistentPercent: Double?
+    }
     public mutating func record(_ time: Double) {
+        guard time.isFinite else { return }
         defer { previous = time }
         guard let previous, time > previous else { return }
         let gap = (time - previous) * 1000
         maximum = max(maximum, gap)
+        if gap > 80 { longGaps += 1 }
         if gaps.count < 240 { gaps.append(gap) }
     }
     public mutating func take() -> (Double, Double)? {
+        takeSummary().map { ($0.p95, $0.maximum) }
+    }
+    public mutating func takeSummary() -> Summary? {
         guard !gaps.isEmpty else { return nil }
         gaps.sort()
-        defer { gaps.removeAll(keepingCapacity: true); maximum = 0 }
-        return (gaps[(95 * gaps.count - 1) / 100], maximum)
+        defer { gaps.removeAll(keepingCapacity: true); maximum = 0; longGaps = 0 }
+        // Use the observed period rather than the requested frame rate. Do
+        // not label a sparse desktop or a truncated history as steady motion.
+        let period = gaps[gaps.count / 2]
+        let steady = gaps.count >= 12 && gaps.count < 240 && period <= 50
+        let regular = gaps.reduce(0) { $0 + (abs($1 - period) <= 0.25 * period ? 1 : 0) }
+        return Summary(p95: gaps[(95 * gaps.count - 1) / 100], maximum: maximum,
+                       over80ms: longGaps, consistentPercent: steady ? 100 * Double(regular) / Double(gaps.count) : nil)
     }
 }
 

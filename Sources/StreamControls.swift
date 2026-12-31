@@ -25,6 +25,9 @@ struct SizeRetry {
 
 enum VideoProfile: String, Codable, CaseIterable {
     case automatic = "Automatic", saver = "Data Saver", economy = "Low Data", balanced = "Balanced"
+    func saverFlag(supported: Bool) -> Bool? {
+        supported ? (self == .saver || self == .economy) : nil
+    }
     case high = "High Quality", ultra = "Ultra", custom = "Custom"
 }
 

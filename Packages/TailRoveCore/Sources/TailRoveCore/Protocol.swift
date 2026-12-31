@@ -86,6 +86,7 @@ public struct Host: Decodable, Sendable {
         }
     }
     public var deviceId: String?
+    public var supportsQualityMode: Bool?
     public var stylus: Bool?
     public var wakeablePeers: WakeList?
     public var update: Update?
@@ -96,6 +97,7 @@ public struct Host: Decodable, Sendable {
     public struct Display: Decodable, Sendable {
         public let id: String
         public let primary, isVirtual, canRestore: Bool?
+        public var reconnectRequired: Bool?
         public var name: String?
         public var hdr: Bool?
         public var refreshRate: Double?
@@ -116,6 +118,7 @@ public struct Host: Decodable, Sendable {
         public let width, height, pixelWidth, pixelHeight: Int?
     }
     public struct Connection: Decodable, Sendable {
+        public var quality: EncoderStats?
         public let id: String
         public var width, height: Int?
         public var fps: Double?
@@ -160,7 +163,7 @@ public struct Host: Decodable, Sendable {
 
 extension Host {
     private enum Key: String, CodingKey {
-        case deviceId, stylus, platform, sessions, sameDevice, screenRecording, accessibility, displays, wakeablePeers, update,
+        case deviceId, supportsQualityMode, stylus, platform, sessions, sameDevice, screenRecording, accessibility, displays, wakeablePeers, update,
              codecs, lan, direct, url, virtualDisplays, sessionLocked, connections
     }
     public init(from decoder: Decoder) throws {
@@ -175,6 +178,7 @@ extension Host {
         displays = try c.decode([Display].self, forKey: .displays)
         guard Set(displays.map(\.id)).count == displays.count, displays.allSatisfy({ !$0.id.isEmpty })
         else { throw ViewerError("Ambiguous display list. Refresh the host.") }
+        supportsQualityMode = try? c.decode(Bool.self, forKey: .supportsQualityMode)
         stylus = try? c.decode(Bool.self, forKey: .stylus)
         codecs = try? c.decode([String].self, forKey: .codecs)
         lan = try? c.decode([LAN].self, forKey: .lan)
@@ -197,6 +201,7 @@ extension Host.Connection {
     private enum Key: String, CodingKey { case id, width, height, fps, framesEncoded }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
+        quality = try? EncoderStats(from: decoder)
         id = try c.decode(String.self, forKey: .id)
         width = try? c.decode(Int.self, forKey: .width)
         height = try? c.decode(Int.self, forKey: .height)
@@ -207,13 +212,14 @@ extension Host.Connection {
 
 extension Host.Display {
     private enum Key: CodingKey {
-        case id, name, primary, isVirtual, canRestore, hdr, width, height, pixelWidth, pixelHeight, refreshRate, modes
+        case id, name, primary, isVirtual, canRestore, reconnectRequired, hdr, width, height, pixelWidth, pixelHeight, refreshRate, modes
     }
     public init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: Key.self)
         id = try fields.decode(String.self, forKey: .id)
         primary = try fields.decodeIfPresent(Bool.self, forKey: .primary)
         isVirtual = try fields.decodeIfPresent(Bool.self, forKey: .isVirtual)
+        reconnectRequired = try fields.decodeIfPresent(Bool.self, forKey: .reconnectRequired)
         canRestore = try fields.decodeIfPresent(Bool.self, forKey: .canRestore)
         name = try? fields.decode(String.self, forKey: .name)
         hdr = try? fields.decode(Bool.self, forKey: .hdr)
@@ -304,6 +310,7 @@ public struct Offer: Encodable, Sendable {
     }
     public let sdp, displayID, clientId: String
     public var fps = 60
+    public var dataSaver: Bool?
     public var maxBitrateMbps: Int?
     public let audio = false
     public let showCursor = false

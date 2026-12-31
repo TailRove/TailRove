@@ -1,14 +1,37 @@
 # TailRove
 
-[Download for Mac](https://tailrove.com/#install) · [What’s new in 1.10.3](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [GitHub releases](https://github.com/TailRove/TailRove/releases/latest)
+[Download for Mac](https://tailrove.com/#install) · [What’s new](CHANGELOG.md) · [Feature tour](https://tailrove.com/) · [GitHub releases](https://github.com/TailRove/TailRove/releases/latest)
 
 Use another Mac as if you were sitting in front of it. TailRove runs on Apple silicon Macs with macOS 14 or later.
 
 1. On the Mac you want to control, open [TailRemote Server](https://github.com/LewisOrton/tailremote). Allow screen recording and control when asked.
 2. On the Mac in front of you, open the TailRove download. Drag TailRove to Applications and open it.
-3. On the same trusted network, enable Direct Network on the remote Mac. In TailRove, double-click that Mac in **Discover**. Paste its link if asked.
+3. On the same trusted network, enable Direct Network on the remote Mac. In TailRove, double-click that Mac in **Discover**. If prompted, verify the host key on the remote Mac. Paste its Direct Network link or request approval if available.
 
 [Connecting from somewhere else?](https://tailrove.com/#install) Already using TailRove? Choose **TailRove → Check for Updates…**.
+
+### Set up remote access
+
+Only the Mac you want to control needs [TailRemote Server](https://tailremote.com/). Lewis Orton develops this app separately from TailRove.
+
+- **Set Up Another Mac** shares the official installation page by AirDrop, Copy Link or the macOS share menu. The link contains no addresses or passcodes for your Macs.
+- **Set Up Remote Access** opens the official website in your browser. Install the server yourself if you want to control this Mac. Return to TailRove and choose **Open TailRemote Server** to open the official signed app.
+- **Don’t Suggest Again** hides the local setup suggestion. You can restore it in **Settings → General**. Sharing remains available.
+
+### TailRove Continuity preview
+
+Continuity requires compatible builds on each device. The Mac installer includes the Mac viewer and companion. It does not install an iPhone or iPad app. You can still use the Mac viewer on its own.
+
+Connect to the same Mac from your Mac, iPad or iPhone. The first device controls the desktop. Other devices join as viewers. Choose **Sessions → Take Control** to move the keyboard and pointer to another device. The previous device keeps showing the desktop.
+
+**Sessions** appears only when two or more devices share the desktop. The controller can choose **Kick** beside another device and confirm. This closes that device’s connection without interrupting the remaining viewers. It can reconnect later. If the controller leaves, wait two seconds and choose **Take Control** on a remaining viewer.
+
+- Run a compatible TailRove build on the remote Mac alongside TailRemote Server 2.5.1 or later. Keep TailRove running there. You can disconnect the viewing Mac.
+- Sign in to Tailscale with the same account on every device. Each viewer also connects to the remote Mac independently. Video can use Tailscale or a trusted LAN. Direct LAN pairing supports verified TLS on compatible servers and HTTP on older servers. The companion coordinates access through Tailscale.
+- Use the usual viewer on each device. Each device negotiates its own video quality, frame rate, codec and HDR support. Each extra display uses another video stream, but **Sessions** shows one entry per device. One Mac viewer, one iPhone and one iPad can participate at a time.
+- Viewers can switch between available screens. Only the controller can send input, use the clipboard, transfer files, request audio or change the remote display settings. Start audio again on the device that takes control. Grab Audio also requires permission from the remote Mac.
+- To remove a virtual display, first disconnect the other devices. TailRemote Server does not identify which screen each connected viewer is watching. Closing a viewing window and removing a remote display are different actions.
+- TailRove coordinates cooperating viewers. It cannot block a different client from requesting access directly through TailRemote Server. If the companion is unavailable, normal connections still work. Review any takeover prompt before proceeding.
 
 ### Install with Homebrew
 
@@ -38,9 +61,9 @@ Disconnect all viewers before updating. Version 1.8.0 introduced the TailRove na
 
 **Finder name in 1.9.4** — The first normal launch after updating renames an existing `TailRemote Client.app` to `TailRove.app` in the same Applications folder. The updater still checks the original path before reopening. The rename keeps the bundle identifier, signing identity, settings and pairing files. If the app belongs to another user, the folder is not writable, recovery is incomplete or the new name already exists, TailRove keeps the old filename. Shortcuts that store an absolute path may need updating.
 
-**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download **TailRove-1.10.2-arm64-notarized.dmg** or the latest stable TailRove image and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
+**Still on 1.7.2 or earlier after the repository rename?** The old updater cannot follow the new release feed. Quit the old app, including its menu bar item. Download the [latest stable TailRove image](https://github.com/TailRove/TailRove/releases/latest) and follow the steps below. Use the same Applications folder. Launch TailRove and verify your saved computers, access permissions and login item before retiring the old copy. Do not run both copies together. Keep your preferences and pairing files. The public bundle identifier stays the same. The signing certificate changes. macOS may still ask you to confirm access.
 
-**Already on TailRove?** Choose **TailRove → Check for Updates…**, then **Install Now** or **Install on Restart**. Versions 1.9.2 and later update directly. Public versions 1.8.0 through 1.9.1 automatically use the transition package, even when skipping releases. The transition verifies and opens the Developer ID viewer in place. macOS may ask you to approve access again. If the launch check fails, reopen the viewer to retry.
+**Already on TailRove?** Choose **TailRove → Check for Updates…**, then **Install Now** or **Install on Restart**. Versions 1.10.3 and later check the TailRove organization directly. Versions 1.8.0 through 1.10.2 first update to 1.10.3 from the original repository. After TailRove reopens, check again for the latest release. Versions 1.8.0 through 1.9.1 automatically use the signing transition package for the first step. The transition verifies and opens the Developer ID viewer in place. macOS may ask you to approve access again. If the launch check fails, reopen the viewer to retry.
 
 </details>
 
@@ -103,9 +126,13 @@ Select a saved computer to see both addresses. The viewer learns the local addre
 
 On a trusted LAN, a saved computer can connect without contacting Tailscale first. The viewer checks the current subnet, gateway-scoped local pairing, TailRemote listener and local neighbor table. The network interface and a fingerprint of the host hardware address must match the saved destination. If those checks fail, the viewer checks the current addresses over Tailscale HTTPS. The viewer updates automatically learned addresses when the host changes IP. These checks help prevent reuse after a DHCP address change. They do not protect against a hostile network.
 
-**Only pair on a trusted LAN.** TailRemote Direct Network uses plain HTTP for the passcode, session setup, clipboard and file transfers. Anyone monitoring that traffic could read them. Choose **HTTPS + direct media** to encrypt setup while permitting a direct route. **Tailscale only** restricts the media route too. Without a recognizable gateway, the passcode lasts for one session. A gateway fingerprint helps prevent accidental reuse, but cannot authenticate a hostile LAN.
+**Only pair on a trusted LAN.** With a compatible server, TailRove shows a host key before sending credentials. On the remote Mac, open the address shown in the pairing window ending in `/api/auth-info`. Use the remote Mac directly or access it through an independently verified Tailscale connection. Compare the entire `hostKey` and confirm only if it matches. If you cannot verify the key, use Tailscale.
 
-In the pairing window, enter the passcode or paste the full Direct Network link copied from TailRemote on the other Mac. The link must match the displayed IP address and port. The client extracts the passcode locally without opening the link or saving the URL. Treat the link like a password.
+Choose **Request Approval on Remote Mac** when available, or use the Direct Network passcode. The remote Mac can approve one session or issue a reusable credential. TailRove keeps session cookies separate from saved pairings. A one-time approval does not save a reusable credential. A saved key must match on subsequent connections. TailRove refuses to downgrade a pinned connection to HTTP. If the remote Mac legitimately changed keys, choose **Forget LAN Pairings…** and verify the new key before pairing again.
+
+Older servers such as 2.5.1 use plain HTTP for Direct Network login and setup. Someone monitoring the LAN could read the passcode, clipboard and file transfers. Choose Tailscale HTTPS to protect setup. Without a recognizable gateway, pairing lasts for one session.
+
+In the pairing window, enter the passcode or paste the full Direct Network link copied from TailRemote on the other Mac. The link must match the displayed IP address and port. TailRove handles both `/t/` and `/T/` links locally. A link ending in `/pair` requests approval instead of supplying a passcode. TailRove does not open or save the URL. Treat the link like a password.
 
 Saved computer details separate a responding LAN service from a saved pairing. The check uses record metadata only. Connecting can still require Tailscale verification when the trusted route changes or the passcode cannot be read. Click a toolbar measurement to see any fallback reason, the setup route and the actual media path.
 
@@ -119,11 +146,11 @@ The viewer can use a pairing without a confirmation while this Mac is unlocked. 
 
 The viewer tries the paired LAN connection first. If WebRTC is still checking network paths after seven seconds and neither video nor controls have started, the viewer can make one more attempt on the same route. This also applies to HTTPS and Tailscale-only setup. The viewer checks that no other viewer took over. Both attempts share the original 15-second wait for video and controls. The viewer reuses the authenticated session without resending your passcode. If LAN setup fails, it tries Tailscale when available. A rejected saved passcode is discarded. After an interruption the client releases input and can try three fresh connections, with delays of one, two and four seconds. Cancel stops recovery. The client rechecks the LAN identity during a session and before HTTP requests. It never replays input. Recovery requires network access and may leave a session on the host until its timeout. Disable automatic reconnection under **Connections** if you prefer manual recovery.
 
-For computers with a Tailscale address, **HTTPS setup · Direct media allowed** uses HTTPS for signaling and clipboard transfers while allowing a direct media route. **Tailscale only** also filters WebRTC candidate addresses in the offer and answer. This requires Tailscale on both Macs. LAN-only entries always require a trusted local network.
+For computers with a Tailscale address, **HTTPS setup · Direct media allowed** uses HTTPS for signaling and clipboard transfers while allowing a direct media route. **Tailscale only** restricts WebRTC adapters, filters media addresses and checks the selected media path. Check **Media route** in Connection details to see where the video travels. The setup route alone cannot tell you this. This requires Tailscale on both Macs. LAN-only entries always require a trusted local network.
 
 ### Multiple monitors
 
-In **Single** view, open **Displays → Display settings → Physical resolution** to choose a mode reported by the remote Mac. Confirm the change only if everyone using that Mac can tolerate a temporary resolution change. The host may move windows. Use **Restore original resolution** when available. The viewer checks that it has the only active session. Automatic matching continues to use a virtual screen.
+In **Single** view, open **Displays → Display settings → Physical resolution** to choose a mode reported by the remote Mac. Confirm the change only if everyone using that Mac can tolerate a temporary resolution change. The host may move windows. Use **Restore original resolution** when available. The viewer checks that it has the only active session. TailRove includes that session in the change request and reconnects when the host requires it. Automatic matching continues to use a virtual screen.
 
 The title bar and full-screen toolbar show numbered monitors when the host has multiple displays. Click a number to switch directly. The resolution moves to the selected monitor. This includes an iPad extending a remote Mac through Sidecar when the host lists it as a display. Reduce Motion disables that animation. Narrow windows use a compact layout. Click the selected monitor or the down arrow to open **Displays**. Live thumbnails show each active desktop. Numbered illustrations identify screens without an active video stream or a usable frame. The selected screen has a checkmark. Hover over a preview for its full name and keyboard shortcut.
 
@@ -229,6 +256,8 @@ Choose **Settings → Display → Streaming** for new connections or set a per-c
 | Ultra | 120 | 50 Mbps |
 | Custom | 30, 60, 90 or 120 | 1–50 Mbps |
 
+On servers that advertise TailVision, **Data Saver** and **Low Data** also request the host's data-saving mode. Older servers keep the explicit stream settings. Connection details separate the requested cap, the host's reported cap and measured traffic. If a host declines the requested settings, the viewer can use the host default. **Copy for AI** copies a redacted diagnostic summary to the local clipboard. TailRove does not send it to an AI service.
+
 Low Data also requests a 1080p capture limit in Single view. Hosts that cannot confirm resizing keep the current picture size. Temporary failures retry with increasing delays. Single-view window limits do not carry over to other displays. **Display preferences** on the toolbar can fit capture to the window's backing pixels. These options resize the stream without changing the remote desktop mode.
 
 **Remember on this display** saves the current stream profile, playback, HDR preference and bandwidth options for this computer and display ID. Temporary settings survive automatic reconnects and clear when you disconnect. Color changes can trigger a brief reconnect on an idle single display. **Reduce bandwidth when covered** waits for full occlusion before applying the background target. Keep the global hidden-viewer limit enabled to use it.
@@ -240,6 +269,8 @@ Low Data also requests a 1080p capture limit in Single view. Hosts that cannot c
 Automatic considers both screens’ refresh rates. It reduces limits during sustained loss, jitter, increased round-trip time or processing pressure and raises them gradually after recovery. Hosts without refresh data start at 60 FPS. A rejected custom offer can retry with the previous 60 FPS settings. Playback buffering remains a separate choice.
 
 With **Reduce bandwidth when viewers are hidden** enabled, hiding the app or minimizing a viewer lowers the requested rate to 30 FPS and at most 3 Mbps after two samples. Restoring the viewer requests a fresh picture and restores its normal target. The connection and audio settings stay in place.
+
+Drag the grip on the floating toolbar to move it. Double-click the grip to center it.
 
 Both toolbars update the following readings approximately once per second. For example, **3456 × 2234 | 3.7 ms | 60 FPS | 6 ms RTT | 11.2 Mbps**.
 
@@ -256,7 +287,9 @@ Click any measurement for the last 60 samples of latency, decoded frame rate or 
 
 **Use HDR on compatible displays** is on by default. The viewer requests HEVC Main10 when the host advertises HDR on the selected display and the target monitor supports extended dynamic range at connection time. Disable it globally or per computer, then reconnect to apply. H.264 always uses SDR. The HDR badge reflects actual 10-bit PQ video with BT.2020 primaries. A virtual display can stay SDR while another stream uses HDR10. AVFoundation handles presentation when you move a window between monitors. The viewer checks hardware Main10 decoding before requesting HDR. Data Saver and Low Data use SDR. An idle single physical display can reconnect after a change remains stable for two seconds. Input capture, transfers, active audio, virtual display management and multiple streams can defer the change. Reconnect manually to apply it sooner. Diagnostics show the requested color and the color received, the playback clock, startup retries and whether the server reports pen and device ID support. Reports omit the ID.
 
-**Automatic** prefers hardware HEVC when the host advertises H.265 and the Mac supports it. A failed HEVC startup can retry H.264. Select **H.264** to skip HEVC. The **HEVC** preference also permits fallback. **Interactive** presents frames as soon as possible. **Balanced** can buffer up to 50 ms. **Smooth** allows up to 115 ms for video playback. The viewer compares frame arrival times with the source timestamps, holds a reserve across recurring bursts and reduces it as delivery stabilizes. These limits cover the viewer’s added delay. Switching from Smooth drains the existing queue gradually. While audible tracks share a WebRTC stream, the viewer lets WebRTC synchronize playback and drains its extra video queue. The selected mode resumes after you mute or stop playback. On hosts with separate streams, extra buffering can put video behind audio. No profile can supply frames that the host does not send.
+**Automatic** prefers hardware HEVC when the host advertises H.265 and the Mac supports it. A failed HEVC startup can retry H.264. Select **H.264** to skip HEVC. The **HEVC** preference also permits fallback. **Interactive** presents frames as soon as possible. **Balanced** normally buffers up to 50 ms and can use up to 115 ms under repeated delays. **Smooth** normally allows 115 ms and can use up to 180 ms during recurring stalls. Larger reserves can increase input latency. The Mac limits the queue to 16 pending frames and 128 MiB per stream. The viewer compares frame arrival times with the source timestamps, holds a reserve across recurring bursts and reduces it as delivery stabilizes. These limits cover the viewer’s added delay. Switching from Smooth drains the existing queue gradually. While audible tracks share a WebRTC stream, the viewer lets WebRTC synchronize playback and drains its extra video queue. The selected mode resumes after you mute or stop playback. On hosts with separate streams, extra buffering can put video behind audio. No profile can supply frames that the host does not send.
+
+The toolbar reports decoded FPS. Open connection details to compare delivery times against the viewer’s scheduled presentation times. The percentage for each shows how many frame intervals fell within 25% of their median in that sample. The table also counts intervals over 80 ms and shows changes in WebRTC’s freeze counter. Scheduled times do not measure the physical panel. Sparse or idle desktops can pause between updates. Use continuous motion for diagnosis.
 
 The client acknowledges the first decoded picture and requests keyframes before escalating a stall. A takeover, direction change or lock notification stops automatic reconnection. Choose **Try Again** to reconnect manually.
 
@@ -292,7 +325,7 @@ The viewer accepts remote text after Command-C or Command-X. It reads and sends 
 
 #### Files and images
 
-Enable **Allow file and image transfers with confirmation** in Privacy or Computer Settings, then reconnect. Each transfer requires confirmation. LAN setup uses unencrypted HTTP for file contents and names. Choose **Require HTTPS for clipboard and file requests** to verify the active LAN session through its saved Tailscale address. Requests stop when verification fails. The LAN passcode and session setup still travel over HTTP. Choose HTTPS setup to protect them too.
+Enable **Allow file and image transfers with confirmation** in Privacy or Computer Settings, then reconnect. Each transfer requires confirmation. Verified LAN TLS protects file contents and names. Legacy LAN HTTP exposes them. Choose **Require HTTPS for clipboard and file requests** to use verified LAN TLS or verify a legacy LAN session through its saved Tailscale HTTPS address. Requests stop when verification fails. This setting cannot protect legacy HTTP login or setup. Choose HTTPS setup to protect those too.
 
 - Drag files or folders from Finder onto the desired remote display. Review the detected app, Finder folder, Desktop or Downloads destination. For apps, the host may drop or paste the files. The viewer checks the target again after uploading. Check a pending drop before repeating it. The viewer skips hidden items and rejects links and packages. Compress packages first.
 - With local paste enabled, copy files or a screenshot locally and press **Command-V** in the viewer. Confirm the transfer. Press **Command-V** again in the destination app after the remote clipboard is ready. This prevents delayed input from reaching a different app.

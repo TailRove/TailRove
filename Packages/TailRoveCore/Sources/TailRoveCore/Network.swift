@@ -58,6 +58,18 @@ public enum MediaPath: Sendable {
         return networks.contains(where: { $0.contains(ip) }) ? "LAN" : nil
     }
 
+    // The remote address may be absent on a peer-reflexive pair. Never use
+    // the signaling URL or a prior pair as evidence of the current media path.
+    public static func selected(local: String?, remote: String?, networks: [LocalSubnet] = LocalSubnet.current) -> String? {
+        if let local, let ip = LocalSubnet.number(local), LocalSubnet.isPrivate(ip),
+           networks.contains(where: { $0.address == ip }) { return "LAN" }
+        let near = local.flatMap { classify($0, networks: networks) }
+        let far = remote.flatMap { classify($0, networks: networks) }
+        if near == "LAN" || far == "LAN" { return "LAN" }
+        if let remote, !remote.isEmpty, far == nil { return nil }
+        return far ?? near
+    }
+
     // Restrict both the offer sent to the host and its answer to overlay candidates.
     public static func tailOnly(_ sdp: String) throws -> String {
         let eol = sdp.contains("\r\n") ? "\r\n" : "\n"
@@ -92,6 +104,16 @@ public struct LANAddress: Equatable, Sendable {
     // The selected computer determines where authentication goes. A pasted
     // Direct Network link supplies only its token, never a new destination.
     public func pairingPasscode(from input: String) throws(ViewerError) -> String {
+        let code = try pairingComponent(input)
+        guard code.lowercased() != "pair" else { throw ViewerError("Use Request Approval to pair with this Mac.") }
+        return code
+    }
+
+    public func requestsApproval(from input: String) -> Bool {
+        input.contains("/") && (try? pairingComponent(input)) == "pair"
+    }
+
+    private func pairingComponent(_ input: String) throws(ViewerError) -> String {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let invalid = ViewerError("Enter a passcode or paste the complete Direct Network link from TailRemote.")
         guard !text.isEmpty, text.rangeOfCharacter(from: .controlCharacters) == nil else { throw invalid }
@@ -100,7 +122,7 @@ public struct LANAddress: Equatable, Sendable {
         guard let link = URLComponents(string: text, encodingInvalidCharacters: false),
               link.scheme?.lowercased() == "http", link.user == nil, link.password == nil,
               link.query == nil, link.fragment == nil, link.host != nil, link.port != nil,
-              link.percentEncodedPath.hasPrefix("/t/") else { throw invalid }
+              link.percentEncodedPath.hasPrefix("/t/") || link.percentEncodedPath.hasPrefix("/T/") else { throw invalid }
         guard link.percentEncodedHost == ip, link.port == port else {
             throw ViewerError("This link has a different address or port. Copy the link for the computer shown above.")
         }

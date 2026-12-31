@@ -341,7 +341,7 @@ struct DisplaySelector: View {
     private var selectedRow: Host.Display? { rows.first { $0.id == selectedID } }
     private var stream: VideoReadout? { readout.previewStream(selection) }
     private var canAdd: Bool {
-        virtual == nil && readout.offersVirtualControls && readout.layout == .single
+        !readout.guestControls && virtual == nil && readout.offersVirtualControls && readout.layout == .single
     }
     private var offersLayout: Bool {
         readout.selectLayout != nil && (extending || readout.layout != .single || rows.filter { $0.kind == .physical }.count > 1)
@@ -504,7 +504,8 @@ struct DisplaySelector: View {
                     else { Text(mode.rawValue) }
                 }
                 .disabled(readout.preparing ? mode != .single :
-                    readout.inputBlocked || mode == readout.layout ||
+                    readout.streamUnavailable || mode == readout.layout ||
+                    (readout.guestControls && extending && virtual == nil) ||
                     (extending && virtual == nil && resolution?.resolve(rows, local: localMode) == nil))
             }
             if !readout.isAdditional && rows.count > 1 {
@@ -576,7 +577,7 @@ struct DisplaySelector: View {
             Text("Updating displays…").foregroundStyle(.secondary)
         } else if let stream, let selectedRow {
             PreviewControls(stream: stream, label: selectedRow.title, dismiss: dismiss)
-                .id(selectedRow.id).disabled(readout.inputBlocked)
+                .id(selectedRow.id).disabled(readout.streamUnavailable)
             Divider()
             VStack(spacing: 1) {
                 link("Display settings", "slider.horizontal.3", to: .display, value: selectedRow.previewTitle)
@@ -611,7 +612,7 @@ struct DisplaySelector: View {
                 physicalDisplay
             }
             Divider()
-            MonitorControls(model: stream, menu: .display).disabled(readout.preparing || stream.inputBlocked)
+            MonitorControls(model: stream, menu: .display).disabled(readout.preparing || stream.streamUnavailable)
             if readout.permitsRemoval(of: selectedRow) {
                 Divider()
                 Button("Remove Virtual Display…", role: .destructive) { pendingRemoval = selectedRow }

@@ -39,7 +39,7 @@ final class FrameMeter: NSObject, RTCVideoRenderer {
     private var color: StreamColor?
     var streamColor: StreamColor? { lock.withLock { color } }
     private var intervals = FrameIntervals()
-    func takeIntervals() -> (Double, Double)? { lock.withLock { intervals.take() } }
+    func takeSummary() -> FrameIntervals.Summary? { lock.withLock { intervals.takeSummary() } }
     var snapshot: (size: CGSize, count: Int) { lock.withLock { (dimensions, frames) } }
 
     func setSize(_ size: CGSize) {}
@@ -78,13 +78,18 @@ struct WheelSample {
         RTCInitializeSSL()
         RTCSetMinDebugLogLevel(.error)
     }()
-    private static func makeFactory() -> RTCPeerConnectionFactory {
+    private static func makeFactory(tailOnly: Bool = false) -> RTCPeerConnectionFactory {
         _ = initializeWebRTC
         let factory = RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(),
                                                decoderFactory: AppleVideoDecoderFactory())
         let options = RTCPeerConnectionFactoryOptions()
         options.ignoreVPNNetworkAdapter = false
-        options.ignoreLoopbackNetworkAdapter = false
+        // SDP filtering cannot prevent a peer-reflexive pair from forming later.
+        // Restrict gathering on this factory only. Ordinary peers may still use LAN.
+        options.ignoreLoopbackNetworkAdapter = tailOnly
+        options.ignoreWiFiNetworkAdapter = tailOnly
+        options.ignoreEthernetNetworkAdapter = tailOnly
+        options.ignoreCellularNetworkAdapter = tailOnly
         factory.setOptions(options)
         return factory
     }
@@ -169,7 +174,7 @@ struct WheelSample {
 
     init(clipboard: (any ReceiverClipboard)? = nil, hevc: Bool = false, hdr: Bool = false, restrictMedia: Bool = false, linked: Bool = false) throws {
         self.restrictMedia = restrictMedia
-        peerFactory = linked ? Self.makeFactory() : Self.factory
+        peerFactory = linked || restrictMedia ? Self.makeFactory(tailOnly: restrictMedia) : Self.factory
         let pc = try Self.makePeer(using: peerFactory)
         let direction = RTCRtpTransceiverInit()
         direction.direction = .recvOnly
@@ -323,10 +328,12 @@ struct WheelSample {
             let codec = (stat.values["codecId"] as? String).flatMap { stats[$0]?.values["mimeType"] as? String }
             let remote = (pair?.values["remoteCandidateId"] as? String).flatMap { stats[$0] }
             let address = (remote?.values["address"] ?? remote?.values["ip"]) as? String
-            let media = address.flatMap { MediaPath.classify($0) }
+            let local = (pair?.values["localCandidateId"] as? String).flatMap { stats[$0] }
+            let bound = (local?.values["address"] ?? local?.values["ip"]) as? String
+            let media = MediaPath.selected(local: bound, remote: address)
             let render = renderMeter.snapshot
-            let gaps = meter.takeIntervals()
-            let scheduled = renderMeter.takeIntervals()
+            let gaps = meter.takeSummary()
+            let scheduled = renderMeter.takeSummary()
             return VideoSample(stream: id, timestamp: stat.timestamp_us / 1_000_000,
                                frames: frames.intValue,
                                decodeSeconds: (stat.values["totalDecodeTime"] as? NSNumber)?.doubleValue,
@@ -341,8 +348,10 @@ struct WheelSample {
                                dropped: (stat.values["framesDropped"] as? NSNumber)?.intValue,
                                freezes: (stat.values["freezeCount"] as? NSNumber)?.intValue,
                                rendererDrops: render.skips, queuedDelay: render.delay,
-                               p95Gap: gaps?.0, maxGap: gaps?.1,
-                               scheduledP95: scheduled?.0, scheduledMax: scheduled?.1)
+                               p95Gap: gaps?.p95, maxGap: gaps?.maximum,
+                               scheduledP95: scheduled?.p95, scheduledMax: scheduled?.maximum,
+                               deliveryPauses: gaps?.over80ms, scheduledPauses: scheduled?.over80ms,
+                               deliveryConsistency: gaps?.consistentPercent, scheduledConsistency: scheduled?.consistentPercent)
         }
         return nil
     }
@@ -380,7 +389,27 @@ struct WheelSample {
     private var wheel: WheelSample?
     private var lastWheel: ContinuousClock.Instant?
 
+    // A shared viewer must also block delayed motion and coalesced scrolling.
+    var acceptsInput = true
+    var inputLease: (() -> Bool)?
+    private var maySendInput: Bool { acceptsInput && (releasingInput || inputLease?() != false) }
+    private var failedRelease = false
+    private var releasingInput = false
+
+    func suspendSharedInput(_ release: () -> Void) {
+        guard acceptsInput else { return }
+        releasingInput = true
+        release()
+        finishInput()
+        acceptsInput = false
+        releasingInput = false
+    }
+    var inputDrained: Bool {
+        !failedRelease && controlsReady && input.bufferedAmount == 0 && (mouse?.bufferedAmount ?? 0) == 0
+    }
+
     func scroll(_ sample: WheelSample, continuous: Bool) {
+        guard maySendInput else { return }
         discardMotion()
         if continuous, wheel?.merge(sample) == true { return }
         flushWheel()
@@ -417,11 +446,16 @@ struct WheelSample {
     }
 
     @discardableResult func send(_ data: Data, motion: Bool = false) -> Bool {
+        guard maySendInput else { return false }
         if !motion { finishInput() }
         else { flushWheel() }
-        guard !closed, input.readyState == .open else { return false }
+        guard !closed, input.readyState == .open else {
+            if releasingInput { failedRelease = true }
+            return false
+        }
         if motion, motionRetry != nil { latestMotion = data; return true }
         if transmit(data, motion: motion) { return true }
+        if releasingInput { failedRelease = true }
         guard motion else { return false }
         // The free pointer can skip intermediate positions. Never replay it after a button or key.
         latestMotion = data
@@ -438,6 +472,7 @@ struct WheelSample {
 
     private func transmit(_ data: Data, motion: Bool) -> Bool {
         guard !closed, input.readyState == .open else { return false }
+        guard maySendInput else { return false }
         let channel = motion && mouse?.readyState == .open ? (mouse ?? input) : input
         if motion && channel.bufferedAmount > 4096 { return false }
         return channel.sendData(RTCDataBuffer(data: data, isBinary: true))

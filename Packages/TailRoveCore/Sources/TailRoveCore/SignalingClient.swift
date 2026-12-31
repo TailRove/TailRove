@@ -1,6 +1,27 @@
 import Foundation
+import Security
+import CryptoKit
 
 private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    let hostKey: String?
+    let address: String?
+    init(hostKey: String? = nil, address: String? = nil) {
+        self.hostKey = hostKey
+        self.address = address
+    }
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard let hostKey else { completionHandler(.performDefaultHandling, nil); return }
+        let space = challenge.protectionSpace
+        guard space.host == address, space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = space.serverTrust,
+              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+              let leaf = chain.first, DirectIdentity.key(of: leaf) == hostKey else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
     public func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
@@ -23,7 +44,8 @@ public final class SignalingClient: Sendable {
     let base: URL
     private let networkCheck: @Sendable () async -> Bool
     let http: URLSession
-    public nonisolated var isLAN: Bool { base.scheme == "http" }
+    public let hostKey: String?
+    public nonisolated var isLAN: Bool { hostKey != nil || base.scheme == "http" }
     // Never reuse cached ownership, clipboard contents or download responses.
     // Only a LAN client needs a cookie jar. Give each pairing a private one.
     static func configuration(lan: Bool) -> URLSessionConfiguration {
@@ -84,27 +106,33 @@ public final class SignalingClient: Sendable {
     }
 
     public init(endpoint: Endpoint) {
+        hostKey = nil
         networkCheck = { true }
         base = endpoint.url
         http = Self.https
     }
 
     #if VIEWER_TESTS
-    public init(loopback port: UInt16) {
+    public init(loopback port: UInt16, hostKey: String? = nil) {
+        self.hostKey = hostKey
         networkCheck = { true }
-        base = URL(string: "http://127.0.0.1:\(port)")!
-        http = URLSession(configuration: Self.configuration(lan: true), delegate: NoRedirect(), delegateQueue: nil)
+        base = URL(string: (hostKey == nil ? "http" : "https") + "://127.0.0.1:\(port)")!
+        http = URLSession(configuration: Self.configuration(lan: true), delegate: NoRedirect(hostKey: hostKey, address: "127.0.0.1"), delegateQueue: nil)
     }
     #endif
 
     /// Recheck the selected network identity before each authenticated LAN request.
-    public init(lan: LANAddress, validateNetwork: @escaping @Sendable () async -> Bool) {
+    public init(lan: LANAddress, hostKey: String? = nil, validateNetwork: @escaping @Sendable () async -> Bool) {
         networkCheck = {
             guard LANAddress(lan.ip, port: lan.port) == lan else { return false }
             return await validateNetwork()
         }
-        base = lan.url
-        http = URLSession(configuration: Self.configuration(lan: true), delegate: NoRedirect(), delegateQueue: nil)
+        self.hostKey = hostKey
+        var url = URLComponents(url: lan.url, resolvingAgainstBaseURL: false)!
+        if hostKey != nil { url.scheme = "https" }
+        base = url.url!
+        http = URLSession(configuration: Self.configuration(lan: true),
+                          delegate: NoRedirect(hostKey: hostKey, address: lan.ip), delegateQueue: nil)
     }
 
     deinit { if isLAN { http.invalidateAndCancel() } }
@@ -138,7 +166,8 @@ public final class SignalingClient: Sendable {
     }
     public func authenticate(_ passcode: String) async throws {
         guard isLAN else { throw ViewerError("Select a LAN computer first.") }
-        let payload = try JSONEncoder().encode(["token": passcode])
+        guard !passcode.isEmpty, passcode.lowercased() != "pair" else { throw InvalidPasscode() }
+        let payload = try JSONEncoder().encode(["token": passcode, "method": "code", "code": passcode])
         _ = try await request("api/auth", method: "POST", body: payload, timeout: 3)
     }
 
@@ -151,7 +180,7 @@ public final class SignalingClient: Sendable {
         await networkCheck()
     }
 
-    private func request(_ path: String, method: String = "GET", body: Data? = nil,
+    func request(_ path: String, method: String = "GET", body: Data? = nil,
                          timeout: TimeInterval = 12, refresh: Bool = false) async throws -> Data {
         if !(await validNetwork()) {
             throw ViewerError("The local network changed. Reconnect to the computer.")
@@ -174,14 +203,26 @@ public final class SignalingClient: Sendable {
             case 400 where path == "api/displays" || path == "api/displays/virtual/mode" || path == "api/clipboard",
                  422 where path == "api/displays" || path == "api/displays/virtual/mode" || path == "api/clipboard":
                 throw UnsupportedOption()
+            case 401 where path == "api/auth-info" && hostKey == nil,
+                 404 where path == "api/auth-info" && hostKey == nil: throw PairingFailure.legacy
+            case 400 where path == "api/auth": throw PairingFailure.unsupported
+            case 403 where isLAN: throw PairingFailure.blocked
+            case 409 where path.hasPrefix("api/pair-"): throw PairingFailure.unavailable
+            case 410 where path == "api/pair-result": throw PairingFailure.expired
+            case 429 where isLAN: throw PairingFailure.limited
             case 401 where path == "api/auth": throw InvalidPasscode()
-            case 401 where isLAN, 403 where isLAN: throw ViewerError("TailRemote denied LAN access. Check Direct Network on the host.")
+            case 401 where isLAN: throw ViewerError("TailRemote denied LAN access. Check Direct Network on the host.")
             case 401, 403: throw Refusal.denied
             case 409 where path.hasPrefix("api/displays"):
                 throw ViewerError("The remote display is busy. Try again in a moment.")
             case 409: throw Refusal.conflict
             default: throw ViewerError("The host returned HTTP \(status). Check the TailRemote address and host version.")
             }
+        }
+        if hostKey != nil && (path == "api/auth" || (path == "api/pair-result" && status == 200)) {
+            guard http.configuration.httpCookieStorage?.cookies(for: base)?.contains(where: {
+                $0.name == "tr_sess" && $0.isSecure && !$0.value.isEmpty
+            }) == true else { throw PairingFailure.unavailable }
         }
         return data
     }
@@ -208,7 +249,13 @@ public final class SignalingClient: Sendable {
               mode.map({ row.physicalModes.contains($0) }) ?? (row.canRestore == true) else {
             throw ViewerError("The display changed or another viewer is connected.")
         }
-        let body = try mode.map { try JSONEncoder().encode($0) } ?? JSONEncoder().encode(["restore": true])
+        var fields: [String: Any] = ["sessionID": try Self.checkedID(session)]
+        if let mode {
+            fields["width"] = mode.width
+            fields["height"] = mode.height
+            fields["hiDPI"] = mode.hiDPI
+        } else { fields["restore"] = true }
+        let body = try JSONSerialization.data(withJSONObject: fields)
         let data = try await request("api/displays/" + row.id + "/mode", method: "POST", body: body)
         let applied = try JSONDecoder().decode(Host.Display.self, from: data)
         guard applied.id == row.id else { throw ViewerError("The display changed.") }
@@ -278,7 +325,18 @@ public final class SignalingClient: Sendable {
     }
 
     public func selectDisplay(_ id: String, session: String) async throws {
-        let body = try JSONEncoder().encode(["displayId": id])
+        try await selectDisplay(id, session: session, target: nil)
+    }
+
+    public func selectDisplay(_ id: String, session: String, target: StreamTarget?) async throws {
+        var fields: [String: Any] = ["displayId": id]
+        if let target, let saver = target.dataSaver {
+            fields["dataSaver"] = saver
+            fields["fps"] = target.fps
+            fields["maxBitrateMbps"] = target.maxBitrateMbps
+            fields["updateBitrate"] = true
+        }
+        let body = try JSONSerialization.data(withJSONObject: fields)
         _ = try await request("api/sessions/" + Self.checkedID(session) + "/display", method: "POST", body: body)
     }
 

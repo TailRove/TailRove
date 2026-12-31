@@ -285,18 +285,39 @@ struct PairComputer: View {
     @ObservedObject var session: Session
     @ViewState private var passcode = ""
     @FocusState private var focused: Bool
+    @ViewState private var confirmed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             Image(systemName: "network.badge.shield.half.filled").font(.largeTitle).foregroundStyle(Color.accentColor)
             Text("Pair with " + (session.target?.name ?? "this computer")).font(.title2.bold()).lineLimit(2)
-            Text(verbatim: pair.address.url.absoluteString).font(.body.monospaced()).foregroundStyle(.secondary)
-            Text("Enter the passcode or paste the Direct Network link from TailRemote on the other Mac. Only pair on a trusted LAN. HTTP exposes the passcode and clipboard to anyone monitoring this connection.")
-                .fixedSize(horizontal: false, vertical: true)
+            let identity = session.pairingIdentity
+            let verified = !session.needsKeyConfirmation || confirmed
+            Text(verbatim: (identity == nil ? "HTTP" : "TLS") + " · " + pair.address.ip + ":" + String(pair.address.port))
+                .font(.body.monospaced()).foregroundStyle(.secondary)
+            if let identity {
+                Text("Host key").font(.callout.bold())
+                Text(verbatim: identity.hostKey).font(.callout.monospaced()).textSelection(.enabled)
+                if session.needsKeyConfirmation {
+                    Toggle("I verified this key independently and trust this Mac.", isOn: $confirmed)
+                    Text("On the remote Mac, open the address below. Compare hostKey before connecting. If you cannot verify it, use Tailscale.").font(.callout)
+                    Text(verbatim: pair.address.url.appendingPathComponent("api/auth-info").absoluteString)
+                        .textSelection(.enabled).font(.caption.monospaced())
+                }
+                if identity.methods.contains("approval") {
+                    Button("Request Approval on Remote Mac") {
+                        session.pair(pair, input: "", approval: true, confirmed: confirmed)
+                        passcode = ""
+                    }.disabled(!verified)
+                }
+            } else {
+                Text("Only pair on a trusted LAN. Legacy HTTP exposes the passcode and clipboard to anyone monitoring this connection.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             SecureField("Passcode or Direct Network link", text: $passcode).textFieldStyle(.roundedBorder)
                 .controlSize(.large).focused($focused).onAppear { focused = true }
-            Text(pair.networkID == nil ? "This network has no recognizable gateway. Use the passcode once." :
-                    "This Mac encrypts the LAN passcode locally with its Secure Enclave. The pairing applies only to this network.")
+            Text(pair.networkID == nil ? "This network has no recognizable gateway. This connection is temporary." :
+                    "This Mac encrypts the LAN pairing locally with its Secure Enclave. The pairing applies only to this network.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !message.isEmpty { Text(message).foregroundStyle(.red) }
@@ -309,10 +330,10 @@ struct PairComputer: View {
                     Button("Tailscale only") { session.retry(tailscaleOnly: true) }
                 }
                 Button(pair.networkID == nil ? "Connect" : "Pair & Connect") {
-                    session.pair(pair, input: passcode)
+                    session.pair(pair, input: passcode, confirmed: confirmed)
                     passcode = ""
-                }.keyboardShortcut(.defaultAction).disabled(passcode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.keyboardShortcut(.defaultAction).disabled(!verified || passcode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }.frame(maxWidth: 640).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.frame(maxWidth: 640).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

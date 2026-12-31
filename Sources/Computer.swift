@@ -197,7 +197,7 @@ struct Computer: Codable, Identifiable, Equatable {
     func pairedRoute() async -> (LANPair, String)? {
         guard let tail, fingerprint != nil, let lan = localListener(),
               let pair = await LANPair.resolve(lan, tail: tail),
-              let code = pair.savedPasscode(), !Task.isCancelled,
+              let code = pair.savedLogin(), !Task.isCancelled,
               await Signaling.isListening(FoundComputer(name: name, system: "", tail: nil, direct: lan, nearby: true)),
               let neighbor = LocalCommand.output("/usr/sbin/arp", ["-n", lan.ip]),
               matchesNeighbor(neighbor, address: lan) else { return nil }

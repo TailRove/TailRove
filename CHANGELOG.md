@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Smoother video over Wi-Fi
+
+- **Balanced** and **Smooth** now space out video frames that arrive together after a brief network pause. **Interactive** still shows frames immediately.
+- Click a toolbar measurement to see frame spacing, pauses over 80 ms and WebRTC freezes. Connection details separate the requested bitrate, the server limit and actual traffic. **Copy for AI** puts a redacted report and a troubleshooting question on your clipboard. Nothing uploads automatically.
+
+### Easier setup
+
+- **Set Up Another Mac** shares the official TailRemote Server installation page through AirDrop, Copy Link or the macOS share menu. The link contains no connection details.
+- **Set Up Remote Access** explains when this Mac needs the separate, third-party server. After you install it, return to TailRove to see **Open TailRemote Server**. Hide the suggestion permanently or restore it in **Settings → General**.
+- Sidebar actions now have consistent spacing. Drag the floating toolbar by its grip or double-click the grip to center it. The viewer recognizes more remote cursor shapes.
+
+### TailRemote Server 2.6 compatibility
+
+- **Direct Network** supports verified TLS. Compare the full host key on the remote Mac before confirming it. Use a passcode or request approval when the server offers it. Saved pairings remember the verified key. Older servers retain trusted LAN passcode support over HTTP.
+- **Data Saver** and **Low Data** use TailVision when available. Physical resolution changes identify the active viewer and reconnect automatically when the host requests it.
+- **Tailscale only** restricts WebRTC network adapters and checks the actual media route. Continuity detects a replaced Tailscale interface and refreshes its listener.
+
+### TailRove Continuity preview
+
+- Connect to the same desktop from a Mac, iPhone and iPad with compatible TailRove builds. Additional devices join as viewers. Choose **Sessions → Take Control** to switch devices without an invitation. The controller can disconnect another viewer with **Kick**. The list disappears when only one viewer remains.
+- Each device keeps its own video settings, including HEVC and HDR on supported displays. **Sessions** shows one entry per device, even when viewing multiple displays. Only the controller can use input, audio, clipboard, file transfers and display controls. Disconnect other viewers before removing a virtual display.
+- Keep TailRove running alongside TailRemote Server 2.5.1 or later on the remote Mac. Use the same Tailscale account on all devices. Each viewer must authenticate separately. The Mac download does not include the compatible mobile builds.
+
 ## [1.10.3](https://github.com/TailRove/TailRove/releases/tag/v1.10.3) · Hourly update checks
 
 - TailRove now checks for updates every hour while running. Restarting the app preserves the remaining wait. Choose **Settings → General** to turn automatic checks off.

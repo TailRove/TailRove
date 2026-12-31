@@ -4,8 +4,8 @@ import TailRoveCore
 typealias Signaling = TailRoveCore.SignalingClient
 
 extension Signaling: DisplayAPI {
-    convenience init(lan: LANPair) {
-        self.init(lan: lan.address) {
+    convenience init(lan: LANPair, hostKey: String? = nil) {
+        self.init(lan: lan.address, hostKey: hostKey) {
             await LANPair.resolve(lan.address, tail: lan.tail) == lan
         }
     }

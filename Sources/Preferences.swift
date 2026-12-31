@@ -6,8 +6,8 @@ extension PlaybackMode {
     var detail: String {
         switch self {
         case .interactive: return "Show each frame immediately for fast input."
-        case .balanced: return "Buffer up to 50 ms during uneven frame delivery."
-        case .smooth: return "Buffer up to 115 ms for video playback. Input can feel slower."
+        case .balanced: return "Keep input responsive. Repeated delays can increase buffering to 115 ms."
+        case .smooth: return "Buffer up to 180 ms during repeated pauses. Input can feel slower."
         }
     }
 }

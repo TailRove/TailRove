@@ -56,6 +56,12 @@ import CryptoKit
         precondition(store.read(pair) == nil, "Damaged pairing opened")
         try store.save("rotated", for: pair)
         precondition(store.read(pair) == "rotated")
+        let bound = #"{"pin":"synthetic"}"#
+        try store.save(bound, for: pair)
+        let updated = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        precondition(updated["version"] as? Int == 2 && store.read(pair) == bound)
+        try Data(contentsOf: url).write(to: other)
+        precondition(store.read(second) == nil, "Copied TLS pairing opened on another network")
         try store.save(sample, for: direct)
         try store.forgetAll(for: pair.destination)
         precondition(store.read(pair) == nil && store.read(direct) == sample)

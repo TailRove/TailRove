@@ -27,6 +27,7 @@ enum VirtualDisplayAction {
     @Published var stylus = false
     @Published var hangul = false
     @Published var stableIdentity = false
+    @Published var pinnedLAN = false
     @Published var requestedHDR = false
     @Published var retriedTransport = false
     var bufferPolicy: String { syncedAudio ? "WebRTC audio clock" : mode.rawValue + " · video only" }
@@ -50,6 +51,7 @@ enum VirtualDisplayAction {
     @Published var colorNote: String?
     var configureMonitor: ((MonitorOptions, Bool) -> Void)?
     var setProfile: ((VideoProfile) -> Void)?
+    @Published var hostDefaultCap = false
     @Published var streamTarget: StreamTarget?
     @Published var encoderStats: EncoderStats?
     @Published var retryRate: (() -> Void)?
@@ -58,7 +60,10 @@ enum VirtualDisplayAction {
     @Published var stalled = false
     @Published var switching = false
     @Published var rendererBlocked = false
-    var inputBlocked: Bool { stalled || switching || rendererBlocked }
+    @Published var continuity: ContinuityHub?
+    @Published var guestControls = false
+    var streamUnavailable: Bool { stalled || switching || rendererBlocked }
+    var inputBlocked: Bool { guestControls || streamUnavailable }
     @Published var displays = [Host.Display]()
     @Published var manual: String?
     @Published var activeDisplay: String?
@@ -136,6 +141,7 @@ enum VirtualDisplayAction {
     }
 
     func reset() {
+        guestControls = false
         benchmarkStart = nil
         benchmarkResult = nil
         captureEdge = nil
@@ -154,6 +160,7 @@ enum VirtualDisplayAction {
         stylus = false
         hangul = false
         stableIdentity = false
+        pinnedLAN = false
         requestedHDR = false
         retriedTransport = false
         color = nil
@@ -167,6 +174,7 @@ enum VirtualDisplayAction {
         colorNote = nil
         setProfile = nil
         retryRate = nil
+        hostDefaultCap = false
         streamTarget = nil
         rateNote = nil
         encoderStats = nil
@@ -341,9 +349,10 @@ struct ConnectionTable: View {
     var body: some View {
         let display = readout.displays.first { $0.id == readout.activeDisplay }
         let stats = readout.encoderStats
+        let motion = !data.idle && !data.resumed && !data.stalled
         VStack(spacing: 0) {
             Self.row("TailRemote Server", readout.serverVersion)
-            Self.row("Session setup", setup)
+            Self.row("Session setup", setup == "LAN" ? (readout.pinnedLAN ? "LAN · TLS" : "LAN · HTTP") : setup)
             Self.row("Host identity", readout.stableIdentity ? "Device ID available" : "Address only")
             Self.row("Tablet input", readout.stylus ? "Native pen" : "Pointer")
             Self.row("WebRTC startup", readout.retriedTransport ? "Retried" : "First attempt")
@@ -354,7 +363,14 @@ struct ConnectionTable: View {
             Self.row("Tailscale path", data.mediaRoute == "Tail" ? stats?.route : nil)
             Self.row("Remote refresh", display?.refreshRate.flatMap { $0 > 0 ? String(format: "%.0f Hz", $0) : nil })
             Self.row("Requested frame rate", readout.streamTarget.map { "\($0.fps) FPS" })
-            Self.row("Bitrate cap", readout.streamTarget.map { "\($0.maxBitrateMbps) Mbps" })
+            Self.row("Requested cap", readout.hostDefaultCap ? "Host default" : readout.streamTarget.map { "\($0.maxBitrateMbps) Mbps" })
+            Self.row("Host cap", stats?.confirmedCap)
+            Self.row("Data Saver", stats?.saverLabel)
+            Self.row("TailVision", stats?.modeLabel)
+            Self.row("Encoder quality", stats?.qualityLabel)
+            Self.row("Encoder fallback", stats?.fallbackLabel)
+            Self.row("Encoder target", stats?.targetLabel)
+            Self.row("Encoder output", stats?.outputLabel)
             Self.row("Rate adjustment", readout.rateNote)
             Self.row("Encoder", stats?.encoderImplementation)
             Self.row("Encoding", stats?.avgEncodeMs.map { String(format: "%.2f ms", $0) })
@@ -367,8 +383,12 @@ struct ConnectionTable: View {
             Self.row("Renderer", data.metal ? "Metal fallback" : "AVFoundation")
             Self.row("Delivery gap · p95", data.p95Gap.map { String(format: "%.1f ms", $0) })
             Self.row("Delivery gap · raw max", data.maxGap.map { String(format: "%.1f ms", $0) })
+            Self.row("Delivery · within 25%", motion ? data.deliveryConsistency.map { String(format: "%.0f%% of intervals", $0) } : nil)
+            Self.row("Delivery gaps >80 ms", motion ? data.deliveryPauses.map(String.init) : nil)
             Self.row("Scheduled gap · p95", data.scheduledP95.map { String(format: "%.1f ms", $0) })
             Self.row("Scheduled gap · max", data.scheduledMax.map { String(format: "%.1f ms", $0) })
+            Self.row("Scheduled · within 25%", motion ? data.scheduledConsistency.map { String(format: "%.0f%% of intervals", $0) } : nil)
+            Self.row("Scheduled gaps >80 ms", motion ? data.scheduledPauses.map(String.init) : nil)
             Self.row("Host average", (stats?.framesPerSecond ?? readout.serverFPS).map { String(format: "%.1f FPS", $0) })
             Self.row("Decoded", data.fpsLabel)
             Self.row("Displayed", data.displayedFPS.map { String(format: "%.0f FPS", $0) })
@@ -380,6 +400,7 @@ struct ConnectionTable: View {
             Self.row("Stream drops", data.dropped.map(String.init))
             Self.row("Renderer drops", data.rendererDrops.map(String.init))
             Self.row("WebRTC freezes", data.freezes.map(String.init))
+            Self.row("Freezes · interval", data.newFreezes.map(String.init))
             let prior = readout.history.dropLast().last
             Self.row("Stream drops · interval", SessionReport.change(data.dropped, prior?.dropped))
             Self.row("Renderer drops · interval", SessionReport.change(data.rendererDrops, prior?.rendererDrops))

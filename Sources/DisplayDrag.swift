@@ -39,7 +39,7 @@ struct DisplayDragState {
 
     func enable(session: String) -> Bool {
         guard AXIsProcessTrusted(),
-              let server = NSRunningApplication.runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
+              let server = NSRunningApplication.runningApplications(withBundleIdentifier: TailRemoteServer.identifier)
                 .first(where: { $0.executableURL?.lastPathComponent == "TailRemote" }) else { return false }
         let bounds = WindowScreen.current().map(\.bounds)
         guard bounds.count > 1 else { return false }

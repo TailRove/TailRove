@@ -36,8 +36,8 @@ struct LANPasscodes: Sendable {
         files.fileExists(atPath: file(pair).path)
     }
 
-    private func info(_ pair: LANPair) -> Data {
-        Data((Self.namespace + ".lan.v1|" + pair.id).utf8)
+    private func info(_ pair: LANPair, version: Int) -> Data {
+        Data((Self.namespace + ".lan.v\(version)|" + pair.id).utf8)
     }
 
     private func context() -> LAContext {
@@ -47,11 +47,11 @@ struct LANPasscodes: Sendable {
     }
 
     private func open(_ record: Record, for pair: LANPair) throws -> Data {
-        guard record.version == 1 else { throw ViewerError("Unknown LAN pairing format.") }
+        guard [1,2].contains(record.version) else { throw ViewerError("Unknown LAN pairing format.") }
         let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: record.wrappedKey,
                                                                authenticationContext: context())
         var recipient = try HPKE.Recipient(privateKey: key, ciphersuite: .P256_SHA256_AES_GCM_256,
-                                           info: info(pair), encapsulatedKey: record.encapsulatedKey)
+                                           info: info(pair, version: record.version), encapsulatedKey: record.encapsulatedKey)
         return try recipient.open(record.ciphertext)
     }
 
@@ -71,10 +71,12 @@ struct LANPasscodes: Sendable {
         }
         let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: access,
                                                                 authenticationContext: context())
+        // Older clients must not send a serialized identity and credential as a legacy code.
+        let version = passcode.hasPrefix("{") ? 2 : 1
         var sender = try HPKE.Sender(recipientKey: key.publicKey, ciphersuite: .P256_SHA256_AES_GCM_256,
-                                     info: info(pair))
+                                     info: info(pair, version: version))
         let bytes = Data(passcode.utf8)
-        let record = Record(version: 1, wrappedKey: key.dataRepresentation, encapsulatedKey: sender.encapsulatedKey,
+        let record = Record(version: version, wrappedKey: key.dataRepresentation, encapsulatedKey: sender.encapsulatedKey,
                             ciphertext: try sender.seal(bytes))
         // Verify the wrapped key before replacing a previously usable pairing.
         guard try open(record, for: pair) == bytes else { throw ViewerError("LAN pairing verification failed.") }

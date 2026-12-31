@@ -412,7 +412,7 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
             return NSHostingView(rootView: table.frame(width: width)).fittingSize
         }
         let empty = measure("Off")
-        guard empty.width == width, empty.height == 43 * ConnectionTable.rowHeight else {
+        guard empty.width == width, empty.height == 55 * ConnectionTable.rowHeight else {
             throw ViewerError("Expected a separate fixed-height row for each connection detail")
         }
         var stats = EncoderStats(networkPath: "peer-relay")
@@ -1286,6 +1286,7 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
         preview.start(viewer.track)
         defer { preview.stop() }
         var sent = false
+        var beforeRebind: Int?
         for n in 0..<240 {
             var image: CVPixelBuffer?
             CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, nil, &image)
@@ -1298,6 +1299,15 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
             source.capturer(capturer, didCapture: frame)
             if viewer.ready && !sent { sent = viewer.send(key) }
             if server.received.last == key && viewer.meter.snapshot.count >= 3, let thumbnail = preview.image {
+                if beforeRebind == nil {
+                    beforeRebind = viewer.meter.snapshot.count
+                    canvas.resetPresentation()
+                }
+                if viewer.meter.snapshot.count <= (beforeRebind ?? 0) || display.sampleBufferRenderer.status != .rendering {
+                    try await Task.sleep(for:.milliseconds(20))
+                    continue
+                }
+                print("Video meter and native display resumed after renderer reattachment")
                 guard thumbnail.width == 196, thumbnail.height == 110 else { throw ViewerError("Unexpected preview dimensions") }
                 preview.stop()
                 guard preview.image == nil else { throw ViewerError("Closed preview retained a frame") }
@@ -1313,6 +1323,18 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
                 }
                 print("Native H.264 presentation, decoding time, FPS, selected path RTT, bidirectional bytes and binary input verified")
                 let before = server.received.count
+                viewer.inputLease = { false }
+                guard !viewer.send(key), !viewer.send(Wire.pointer(Point(x:100,y:100),mods:0,sequence:2),motion:true)
+                else { throw ViewerError("Expired Continuity lease sent input") }
+                var drained = false
+                viewer.suspendSharedInput { drained = viewer.acceptsInput }
+                guard drained, !viewer.acceptsInput else { throw ViewerError("Release order") }
+                guard !viewer.send(key),
+                      !viewer.send(Wire.pointer(Point(x:100,y:100),mods:0,sequence:3),motion:true) else {
+                    throw ViewerError("Continuity observer sent input")
+                }
+                viewer.inputLease = nil
+                viewer.acceptsInput = true
                 viewer.acknowledgeVideo()
                 viewer.acknowledgeVideo()
                 viewer.requestPicture()

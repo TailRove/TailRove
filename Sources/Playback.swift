@@ -53,7 +53,11 @@ extension AudioLink: PlaybackLink {}
     @Published private(set) var status = ""
     @Published private(set) var checking = false
     @Published private(set) var multiple = false
-    var canToggle: Bool { !checking && (!supportsGrab || settings.grab) }
+    var handoffReady: Bool {
+        task == nil && rtc?.receivingAudio != true && !stopping && (progress == nil || progress?.outputRestored == true)
+    }
+    private var stopping = false
+    var canToggle: Bool { (!multiple || membership != nil) && !checking && (!supportsGrab || settings.grab) }
     private var membership: String?
     private var requiresConfirmation = false
     @Published private(set) var availability = ""
@@ -69,11 +73,20 @@ extension AudioLink: PlaybackLink {}
         notice?("Audio returned to the remote Mac. Grab again after the displays reconnect.")
     }
 
+    func pauseForContinuity() {
+        requiresConfirmation = true
+        if !settings.grab && !settings.muted {
+            settings.muted = true
+            release(reportSuccess: false)
+        }
+        setMultiple(true)
+    }
+
     func setMultiple(_ enabled: Bool, sessions: [String] = []) {
         let next = enabled ? AudioLease.membership(sessions) : nil
         guard multiple != enabled || membership != next else { return }
         probe?.cancel()
-        if settings.grab {
+        if settings.grab || !settings.muted {
             settings.setGrab(false)
             release()
         }
@@ -155,7 +168,7 @@ extension AudioLink: PlaybackLink {}
                         first = false
                         checking = false
                         if available && saved.grab && !saved.muted && !requiresConfirmation { setGrab(true) }
-                        if !available && !saved.grab && !saved.muted && settings.muted { toggle() }
+                        if !requiresConfirmation && !available && !saved.grab && !saved.muted && settings.muted { toggle() }
                     }
                 }
                 do { try await Task.sleep(for: .seconds(cached == nil && self?.settings.grab == false ? 40 : 12)) } catch { return }
@@ -178,6 +191,7 @@ extension AudioLink: PlaybackLink {}
         checking = false
         negotiation?.cancel()
         negotiation = nil
+        stopping = false
         rtc = nil
         api = nil
         session = ""
@@ -202,6 +216,11 @@ extension AudioLink: PlaybackLink {}
 
     private func stopTransmission(_ rtc: Receiver, api: Signaling) {
         let first = enqueue(false, rtc: rtc, api: api)
+        stopping = true
+        Task { [weak self] in
+            _ = await first.result
+            if self?.negotiation == first { self?.stopping = false }
+        }
         status = progress?.summary ?? "Stopping audio stream"
         verification = Task { [weak self] in
             var problem = "Audio stop request failed"
@@ -316,6 +335,7 @@ extension AudioLink: PlaybackLink {}
         verification = nil
         releaseCheck?.cancel()
         progress = nil
+        stopping = false
         let start = enqueue(true, rtc: rtc, api: api)
         status = "Connecting audio"
         task = Task { [weak self, session = membership ?? session, endpoint, multiple] in

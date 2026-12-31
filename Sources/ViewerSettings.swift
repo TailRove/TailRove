@@ -10,7 +10,7 @@ private struct RoutingOptions: View {
         }
         switch options.policy {
         case .automatic:
-            Text("Paired LAN connections use HTTP for setup and clipboard transfers. Only pair on a trusted network.")
+            Text("Verify the host key for encrypted LAN setup. Older servers use HTTP. Only pair on a trusted network.")
                 .foregroundStyle(.secondary)
         case .encrypted:
             Text("Use Tailscale HTTPS for setup and clipboard transfers. WebRTC can use a direct media path.")
@@ -71,7 +71,7 @@ private struct ClipboardOptions: View {
             .disabled(!options.clipboardToRemote)
         Toggle("Require HTTPS for clipboard and file requests", isOn: $options.secureTransfers)
         if options.secureTransfers {
-            Text("Keep direct video. Transfers stop if Tailscale cannot verify this session. LAN pairing and setup still use HTTP.")
+            Text("Use verified LAN TLS or Tailscale HTTPS. Transfers stop if neither can verify this session. Legacy LAN setup still uses HTTP.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         Toggle("Allow file and image transfers with confirmation", isOn: $options.fileTransfers)
@@ -158,6 +158,7 @@ struct ViewerSettings: View {
     @AppStorage("reverseSpaceSwipes") private var reverseSpaces = false
     @AppStorage("literalF20") private var literalF20 = false
     @AppStorage("showViewerMenu") private var menu = false
+    @AppStorage(TailRemoteServer.showSetupKey) private var suggestSetup = true
     @AppStorage("computers") private var saved = Data()
     @AppStorage(LibraryOrder.key) private var order = Data()
     @ObservedObject private var visibility = ViewerVisibility.shared
@@ -219,6 +220,7 @@ struct ViewerSettings: View {
         case .general:
             Section("TailRove") {
                 Toggle("Show saved computers in the menu bar", isOn: $menu)
+                Toggle("Suggest remote access setup when TailRemote Server is missing", isOn: $suggestSetup)
                 Toggle("Open at login", isOn: Binding(get: { windows.login }, set: { windows.setLogin($0) }))
                 if let error = windows.loginError { Text(error).foregroundStyle(.red) }
                 Button("Clear recent connections") {

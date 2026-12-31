@@ -15,7 +15,7 @@ extension VideoReadout {
     }
 
     func permitsRemoval(of snapshot: Host.Display) -> Bool {
-        guard offersVirtualControls, !inputBlocked, snapshot.kind == .virtual,
+        guard offersVirtualControls, !inputBlocked, continuity?.multiple != true, snapshot.kind == .virtual,
               displays.filter({ $0.kind == .virtual }).count == 1,
               let current = displays.first(where: { $0.id == snapshot.id }),
               current.sameMode(as: snapshot), current.canRestore == snapshot.canRestore,

@@ -4,6 +4,7 @@ public struct StreamTarget: Equatable, Encodable, Sendable {
     public init(fps: Int, maxBitrateMbps: Int) { self.fps = fps; self.maxBitrateMbps = maxBitrateMbps }
     public var fps: Int
     public var maxBitrateMbps: Int
+    public var dataSaver: Bool?
     public let updateBitrate = true
     public static let legacy = Self(fps: 60, maxBitrateMbps: 25)
     public static let rates = [30, 60, 90, 120]
@@ -12,6 +13,22 @@ public struct StreamTarget: Equatable, Encodable, Sendable {
 
 public struct EncoderStats: Decodable, Sendable {
     public init(networkPath: String?) { self.networkPath = networkPath }
+    public var dataSaver: Bool?
+    public var quality: Double?
+    public var maxBitrateBps, targetBitrateBps, outputBitrateBps: Int?
+    public var tailVisionMode, fallbackReason, encoderFallbackReason: String?
+    public mutating func mergeQuality(_ summary: EncoderStats?) {
+        guard let summary else { return }
+        maxBitrateBps = maxBitrateBps ?? summary.maxBitrateBps
+        quality = quality ?? summary.quality
+        networkPath = networkPath ?? summary.networkPath
+        dataSaver = dataSaver ?? summary.dataSaver
+        targetBitrateBps = targetBitrateBps ?? summary.targetBitrateBps
+        outputBitrateBps = outputBitrateBps ?? summary.outputBitrateBps
+        tailVisionMode = tailVisionMode ?? summary.tailVisionMode
+        fallbackReason = fallbackReason ?? summary.fallbackReason
+        encoderFallbackReason = encoderFallbackReason ?? summary.encoderFallbackReason
+    }
     public var avgEncodeMs: Double?
     public var framesPerSecond: Double?
     public var hdr: Bool?

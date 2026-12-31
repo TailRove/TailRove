@@ -48,7 +48,7 @@ final class DesktopView: NSView {
     // The active filter stays installed while the video changes, but the
     // transport must never receive input for an unconfirmed display.
     var captureReady: Bool {
-        receiver?.ready == true && readout?.stalled != true && readout?.rendererBlocked != true
+        receiver?.ready == true && readout?.guestControls != true && readout?.stalled != true && readout?.rendererBlocked != true
     }
     var inputReady: Bool { captureReady && !switchingDisplay }
     func suspendInput(forDisplayChange: Bool = false) {
@@ -116,7 +116,15 @@ final class DesktopView: NSView {
     }
 
     func resetPresentation() {
+        // A renegotiation can leave the decoder running without delivering
+        // frames to either sink. Rebind only on a measured presentation stall.
+        guard let rtc = receiver, let renderer else { return }
+        rtc.track.remove(renderer)
+        rtc.track.remove(rtc.meter)
+        (renderer as? DesktopRenderer)?.reset()
         (video.layer as? AVSampleBufferDisplayLayer)?.sampleBufferRenderer.flush()
+        rtc.track.add(rtc.meter)
+        rtc.track.add(renderer)
     }
 
     func presentationCounts() async -> (displayed: Int, dropped: Int)? {
@@ -189,6 +197,7 @@ final class DesktopView: NSView {
         if receiver?.linked != true { receiver?.clipboard?.onError = nil }
         hideNotice()
         if let renderer { receiver?.track.remove(renderer) }
+        (renderer as? DesktopRenderer)?.reset()
         renderer = nil
         video.removeFromSuperview()
         video = NSView(frame: .zero)
@@ -655,18 +664,36 @@ final class DesktopView: NSView {
     }
 
     private func applyCursor() {
-        let shape: NSCursor = switch receiver?.cursorShape {
+        let shape = Self.remoteCursor(receiver?.cursorShape)
+        if NSCursor.current !== shape { shape.set() }
+    }
+
+    static func remoteCursor(_ name: String?) -> NSCursor {
+        if #available(macOS 15.0, *) {
+            switch name {
+            case "zoom-in": return .zoomIn
+            case "zoom-out": return .zoomOut
+            case "col-resize": return .columnResize(directions: .all)
+            case "row-resize": return .rowResize(directions: .all)
+            case "nwse-resize": return .frameResize(position: .topLeft, directions: .all)
+            case "nesw-resize": return .frameResize(position: .topRight, directions: .all)
+            default: break
+            }
+        }
+        return switch name {
+        case "context-menu": .contextualMenu
+        case "copy": .dragCopy
+        case "alias": .dragLink
         case "text": .iBeam
         case "pointer": .pointingHand
         case "grab": .openHand
         case "grabbing": .closedHand
         case "crosshair": .crosshair
         case "not-allowed": .operationNotAllowed
-        case "ew-resize": .resizeLeftRight
-        case "ns-resize": .resizeUpDown
+        case "ew-resize", "col-resize": .resizeLeftRight
+        case "ns-resize", "row-resize": .resizeUpDown
         default: .arrow
         }
-        if NSCursor.current !== shape { shape.set() }
     }
 
     private func endPinch() {

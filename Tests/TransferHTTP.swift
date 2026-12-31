@@ -10,14 +10,22 @@ private enum TransferFixture {
             let bytes = prefix + chunk
             let request = String(decoding: bytes, as: UTF8.self)
             guard let split = request.range(of: "\r\n\r\n"),
-                  !request.hasPrefix("POST /api/files/upload") || request[split.upperBound...].count >= 4
+                  !request.hasPrefix("POST ") || request[split.upperBound...].utf8.count >=
+                    (request[..<split.lowerBound].lowercased().components(separatedBy: "\r\n")
+                        .first { $0.hasPrefix("content-length:") }.flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? 0)
             else {
                 if ended { connection.cancel() } else { respond(connection, prefix: bytes) }
                 return
             }
+            let payload = (try? JSONSerialization.jsonObject(with: Data(request[split.upperBound...].utf8))) as? [String:Any]
             let status: Int
             let body: String
-            if request.hasPrefix("POST /api/files/upload"), request.hasSuffix("test"),
+            if request.hasPrefix("POST /api/sessions/viewer/display "), payload?["displayId"] as? String == "panel",
+               payload?["dataSaver"] as? Bool == true, payload?["fps"] as? Int == 30, payload?["maxBitrateMbps"] as? Int == 5,
+               payload?["updateBitrate"] as? Bool == true {
+                status = 200
+                body = "{}"
+            } else if request.hasPrefix("POST /api/files/upload"), request.hasSuffix("test"),
                request.lowercased().contains("x-destination: clipboard") {
                 status = 200
                 body = #"{"path":"staged","size":4}"#
@@ -36,9 +44,10 @@ private enum TransferFixture {
             } else if request.hasPrefix("GET /api/status ") {
                 status = 200
                 body = #"{"deviceId":"abcdefghijklmnop","displays":[{"id":"panel","width":1600,"height":900,"pixelWidth":2400,"pixelHeight":1350,"isVirtual":false,"canRestore":true},{"id":"missing","isVirtual":false,"canRestore":true}],"sessions":[{"id":"viewer"}]}"#
-            } else if request.hasPrefix("POST /api/displays/panel/mode ") {
+            } else if request.hasPrefix("POST /api/displays/panel/mode "), payload?["sessionID"] as? String == "viewer",
+                      payload?["restore"] as? Bool == true {
                 status = 200
-                body = #"{"id":"panel","width":1440,"height":900,"pixelWidth":2880,"pixelHeight":1800,"isVirtual":false}"#
+                body = #"{"id":"panel","width":1440,"height":900,"pixelWidth":2880,"pixelHeight":1800,"isVirtual":false,"reconnectRequired":true}"#
             } else if request.hasPrefix("POST /api/displays/missing/mode ") {
                 status = 200
                 body = #"{"id":"missing","isVirtual":false}"#
@@ -76,9 +85,13 @@ private enum TransferFixture {
     guard let panel = host.displays.first, let missing = host.displays.last,
           (try? await api.setPhysical(panel, to: nil, session: "viewer", scope: replaced)) == nil,
           (try? await api.setPhysical(missing, to: nil, session: "viewer", scope: scope)) == nil,
-          try await api.setPhysical(panel, to: nil, session: "viewer", scope: scope).pixelWidth == 2880 else {
+          try await api.setPhysical(panel, to: nil, session: "viewer", scope: scope).pixelWidth == 2880,
+          try await api.setPhysical(panel, to: nil, session: "viewer", scope: scope).reconnectRequired == true else {
         throw ViewerError("Physical display ownership or scaled mode verification failed")
     }
+    var target = StreamTarget(fps: 30, maxBitrateMbps: 5)
+    target.dataSaver = true
+    try await api.selectDisplay("panel", session:"viewer", target:target)
     print("HTTP identity, incomplete physical geometry and scaled mode restoration passed")
     let fm = FileManager.default
     let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("viewer-http-" + UUID().uuidString)

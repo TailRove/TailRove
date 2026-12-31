@@ -160,6 +160,20 @@ private final class ToolbarRegion: NSView {
     private var noticeTimeout: Task<Void, Never>?
     private var topInset: CGFloat = 0
     private var pinned = false
+    private var offset: CGFloat = 0
+    private var dragStart: CGFloat?
+    func beginMove(at x: CGFloat) { dragStart = x - offset }
+    func moveToolbar(to x: CGFloat) {
+        guard let dragStart else { return }
+        offset = x - dragStart
+        centerToolbar()
+    }
+    func endMove() { dragStart = nil }
+    func resetPosition() { offset = 0; endMove(); centerToolbar() }
+    static func clampedOffset(_ value: CGFloat, available: CGFloat) -> CGFloat {
+        let limit = max(0, available / 2)
+        return abs(value) <= 14 ? 0 : min(limit, max(-limit, value))
+    }
     func setPinned(_ value: Bool) {
         pinned = value
         if value {
@@ -247,7 +261,7 @@ private final class ToolbarRegion: NSView {
     }
 
     private func hide() {
-        guard !pinned, revealed, (window as? DisplayWindow)?.stage?.session?.readout.toolbarBusy != true else { return }
+        guard dragStart == nil, !pinned, revealed, (window as? DisplayWindow)?.stage?.session?.readout.toolbarBusy != true else { return }
         revealed = false
         region.interactive = false
         slide()
@@ -287,6 +301,7 @@ private final class ToolbarRegion: NSView {
     }
 
     @objc func cancel() {
+        endMove()
         if pinned { centerToolbar(); return }
         guard (window as? DisplayWindow)?.stage?.session?.readout.toolbarBusy != true else { return }
         revealed = false
@@ -305,7 +320,8 @@ private final class ToolbarRegion: NSView {
         let preferred = measurement ?? bar.fittingSize.width
         if preferred.isFinite, preferred > 0 { measuredWidth = ceil(preferred) }
         let width = min(bounds.width, measuredWidth ?? bounds.width)
-        barRegion.frame = NSRect(x: floor((bounds.width - width) / 2), y: bounds.height - height,
+        offset = Self.clampedOffset(offset, available: bounds.width - width)
+        barRegion.frame = NSRect(x: floor((bounds.width - width) / 2 + offset), y: bounds.height - height,
                                  width: width, height: Self.barHeight)
         bar.frame.size = barRegion.bounds.size
     }

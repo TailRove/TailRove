@@ -8,6 +8,7 @@ typealias ViewState<Value> = SwiftUI.State<Value>
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task.detached(priority: .utility) { ViewerUpdate.didLaunch() }
         ViewerVisibility.shared.start()
+        ContinuityCompanion.shared.start()
         UpdateCenter.shared.start()
     }
     private var showMenu: Bool { UserDefaults.standard.bool(forKey: "showViewerMenu") }
@@ -17,6 +18,7 @@ typealias ViewState<Value> = SwiftUI.State<Value>
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        ContinuityCompanion.shared.stop()
         let cleanup = ViewerSessions.shared.stop()
         guard !cleanup.isEmpty || HostWindows.shared.running || UpdateCenter.shared.pending || UpdateCenter.shared.busy else { return .terminateNow }
         Task {
@@ -124,6 +126,24 @@ private struct WindowMenu: View {
     }
 }
 
+struct SidebarActionLabel: View {
+    static let spacing: CGFloat = 12
+    let title: String
+    let icon: String
+    var navigation = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon).frame(width: 18).accessibilityHidden(true)
+                .foregroundStyle(navigation ? Color.accentColor : Color.primary)
+            Text(title).lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
 struct ViewerWindow: View {
     @StateObject private var session = Session()
     let launchToken: UUID?
@@ -200,6 +220,7 @@ struct ViewerWindow: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .pairing(let pair, let message):
                 PairComputer(pair: pair, message: message, session: session)
+                    .id(pair.id + (session.pairingIdentity?.hostKey ?? ""))
             case .failed(let message):
                 VStack(spacing: 16) {
                     Image(systemName: "display.trianglebadge.exclamationmark")
@@ -312,21 +333,21 @@ struct ViewerWindow: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: SidebarActionLabel.spacing) {
             HStack(spacing: 9) {
                 TailRoveMark().frame(width: 32, height: 32)
                 Text(ViewerUpdate.displayName).font(.system(size: 17, weight: .semibold))
             }.padding(.horizontal, 6).padding(.bottom, 12)
             row("Discover", "network", active: discovering) { choose(nil); discovering = true }
             row("Quick Connect", "bolt.fill", active: !discovering && selected == nil) { choose(nil) }
-            Text("Saved Computers").font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary).padding(.leading, 9).padding(.top, 12)
-            if computers.isEmpty {
-                Text("Save a computer for faster access next time.")
-                    .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 9)
-            }
             ScrollView {
-                VStack(spacing: 3) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Saved Computers").font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary).padding(.leading, 9).padding(.vertical, 9)
+                    if computers.isEmpty {
+                        Text("Save a computer for faster access next time.")
+                            .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 9)
+                    }
                     let ordering = LibraryOrder.decode(order)
                     ForEach(ordering.sorted(computers)) { computer in
                         SavedComputerRow(computer: computer, active: selected == computer.id,
@@ -347,15 +368,8 @@ struct ViewerWindow: View {
                             Button("Computer Settings…") { choose(computer); configuring = computer }
                         }
                     }
-                }
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
-            Button {
-                choose(nil)
-                original = nil; edit = true
-            } label: {
-                Label("Add Computer", systemImage: "plus.circle").frame(maxWidth: .infinity, alignment: .leading)
-            }.buttonStyle(.plain).padding(8).keyboardShortcut("n", modifiers: [.command, .shift])
             if let notice = session.workspaceNotice {
                 HStack(alignment: .top) {
                     Text(notice).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -364,8 +378,16 @@ struct ViewerWindow: View {
                 }.padding(8)
             }
             UpdateBadge()
-            SettingsLink { Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading) }
-                .buttonStyle(.plain).padding(8)
+            Divider()
+            Button {
+                choose(nil)
+                original = nil; edit = true
+            } label: {
+                SidebarActionLabel(title: "Add Computer", icon: "plus.circle")
+            }.buttonStyle(.plain).keyboardShortcut("n", modifiers: [.command, .shift])
+            ServerSetupActions()
+            SettingsLink { SidebarActionLabel(title: "Settings", icon: "gearshape") }
+                .buttonStyle(.plain)
         }
         .padding(.horizontal, 13).padding(.top, 22).padding(.bottom, 10)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -373,12 +395,9 @@ struct ViewerWindow: View {
 
     private func row(_ text: String, _ symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: symbol).frame(width: 18).foregroundStyle(Color.accentColor)
-                Text(text).lineLimit(1).fontWeight(active ? .medium : .regular)
-                Spacer()
-            }.padding(9).background(Color.accentColor.opacity(active ? 0.13 : 0), in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
+            SidebarActionLabel(title: text, icon: symbol, navigation: true)
+                .fontWeight(active ? .medium : .regular)
+                .background(Color.accentColor.opacity(active ? 0.13 : 0), in: RoundedRectangle(cornerRadius: 8))
         }.buttonStyle(.plain)
     }
 

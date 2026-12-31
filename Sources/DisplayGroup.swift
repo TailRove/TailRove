@@ -109,6 +109,7 @@ struct DisplayCanvas {
     private var startup: Task<Void, Never>?
     private var screens = [Host.Display]()
     private var panes = [DisplayPane]()
+    var continuitySessions: [Session] { panes.map(\.session) }
     var streamIDs: Set<String> {
         guard open, let primary = owner?.streamID else { return [] }
         return Set([primary] + panes.compactMap { $0.session.streamID })
@@ -223,7 +224,7 @@ struct DisplayCanvas {
                 guard let status = try? await signaling.status(timeout: 2) else { continue }
                 guard open, !Task.isCancelled, panes.contains(where: { $0 === pane }) else { return }
                 guard status.displays.contains(where: { $0.id == id && $0.kind == expected.kind }) else { break }
-                guard owner.streamID == primary, owner.scope()?.matches(status) == true else { continue }
+                guard owner.streamID == primary, owner.statusScope()?.matches(status) == true else { continue }
                 pane.session.openLinked(self, display: id, owner: owner, api: signaling)
                 return
             }
@@ -270,7 +271,7 @@ struct DisplayCanvas {
         let views = [root] + panes.map(\.desktop)
         for view in views { view.canCrossDisplays = false }
         let ids = ([owner] + panes.map(\.session)).compactMap(\.streamID)
-        owner.playback.setMultiple(true, sessions: ids.count == views.count ? ids : [])
+        if owner.handoff == nil { owner.playback.setMultiple(true, sessions: ids.count == views.count ? ids : []) }
         guard ids.count == views.count, let peer = owner.target?.tail else { return }
         for view in views {
             view.dragPeers = { [weak self] in
@@ -282,7 +283,10 @@ struct DisplayCanvas {
             var link: AudioLink?
             while !Task.isCancelled {
                 if link == nil { link = try? await AudioLink.make(peer: peer, listening: false) }
-                let available = await link?.enableDragging(ids) == true
+                let available: Bool
+                if self?.owner?.handoff?.local != false {
+                    available = await link?.enableDragging(ids) == true
+                } else { available = false }
                 if !available { link = nil }
                 guard !Task.isCancelled, self?.open == true else { return }
                 for view in views { view.canCrossDisplays = available }
@@ -345,7 +349,7 @@ struct DisplayCanvas {
                 } else {
                     let host = try await api.status(timeout: 4)
                     guard open else { return }
-                    guard owner.scope()?.matches(host) == true, host.sessions?.count == 1, host.sessions?.first?.id == primary,
+                    guard owner.statusScope()?.matches(host) == true, host.sessions?.contains(where: { $0.id == primary }) == true,
                           Self.anchor(in: host.displays, active: anchor) == anchor else {
                         throw ViewerError("Check the remote displays and close other sessions before trying again.")
                     }

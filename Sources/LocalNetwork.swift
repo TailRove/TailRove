@@ -73,7 +73,48 @@ struct LANPair: Identifiable, Equatable {
         return LANPair(address: fresh, tail: tail, networkID: key)
     }
 
-    func savedPasscode() -> String? { LANPasscodes.local.read(self) }
+    func savedLogin() -> String? { LANPasscodes.local.read(self) }
+    func savedPasscode() -> String? {
+        guard let raw = savedLogin(), !raw.hasPrefix("{") else { return nil }
+        return raw
+    }
     func save(_ passcode: String) throws { try LANPasscodes.local.save(passcode, for: self) }
     func forget() { LANPasscodes.local.forget(self) }
+}
+
+// Store the pin and authentication material together inside the existing
+// network-scoped Secure Enclave envelope. Never persist a session cookie.
+struct LANLogin: Codable, Sendable {
+    let identity: DirectIdentity?
+    var code: String?
+    var credential: DirectCredential?
+
+    init(identity: DirectIdentity?, code: String? = nil, credential: DirectCredential? = nil) {
+        self.identity = identity
+        self.code = code
+        self.credential = credential
+    }
+
+    static func decode(_ value: String) throws -> Self {
+        if !value.hasPrefix("{") { return Self(identity: nil, code: value) }
+        let login = try JSONDecoder().decode(Self.self, from: Data(value.utf8))
+        guard login.identity?.valid == true, login.code == nil || login.credential == nil else {
+            throw SignalingClient.PairingFailure.identity
+        }
+        return login
+    }
+
+    func encoded() throws -> String {
+        if identity == nil, let code { return code }
+        return String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+    }
+
+    func check(_ discovered: DirectIdentity?, expected: String?) throws {
+        if let identity {
+            guard discovered?.deviceId == identity.deviceId, discovered?.hostKey == identity.hostKey else {
+                throw SignalingClient.PairingFailure.identity
+            }
+        }
+        if let discovered, let expected, discovered.deviceId != expected { throw SignalingClient.PairingFailure.identity }
+    }
 }

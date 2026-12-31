@@ -19,14 +19,18 @@ func checkDiscovery() async throws {
     }
     let origin = lan.url.absoluteString
     let token = "Ab2Xy9"
-    for value in [token, " \(token)\n", "\(origin)/t/\(token)", "\n\(origin)/t/\(token)/  "] {
+    for value in ["\(origin)/T/\(token)", token, " \(token)\n", "\(origin)/t/\(token)", "\n\(origin)/t/\(token)/  "] {
         guard try lan.pairingPasscode(from: value) == token else { throw ViewerError("LAN token changed") }
     }
-    guard let custom = candidate(lan.ip, 8999),
+    guard lan.requestsApproval(from: "\(origin)/T/pair"),
+          lan.requestsApproval(from: "\(origin)/t/pair"),
+          !lan.requestsApproval(from: "pair"), !lan.requestsApproval(from: "\(origin)/T/pair?a=1"),
+          !lan.requestsApproval(from: "http://10.0.0.3:7444/T/pair"),
+          let custom = candidate(lan.ip, 8999),
           try custom.pairingPasscode(from: "\(custom.url)/t/a-B_23") == "a-B_23" else {
         throw ViewerError("Custom port link rejected")
     }
-    for invalid in ["", "  ", origin, "\(origin)/t/", "\(origin)/t//", "\(origin)/other/\(token)",
+    for invalid in ["", "  ", "pair", "\(origin)/T/pair", "\(origin)/t/pair", origin, "\(origin)/t/", "\(origin)/t//", "\(origin)/other/\(token)",
                     "\(origin)/t/\(token)/extra", "\(origin)/t/\(token)?next=1", "\(origin)/t/\(token)#more",
                     "\(origin)/t/a%2Fb", "\(origin)/t/\(token)\nother", "\(custom.url)/t/\(token)",
                     "http://10.0.0.3:7444/t/\(token)", "http://user@10.0.0.2:7444/t/\(token)",

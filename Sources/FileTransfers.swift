@@ -86,7 +86,7 @@ enum ClipboardImage {
         guard window.isVisible, window.attachedSheet == nil else { throw CancellationError() }
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = details + (api.isLAN ? "\n\nLAN transfers use unencrypted HTTP. Cancel and choose HTTPS in Privacy to require encryption." : "\n\nThis transfer uses Tailscale HTTPS.")
+        alert.informativeText = details + (api.hostKey != nil ? "\n\nThis transfer uses verified LAN TLS." : api.isLAN ? "\n\nLAN transfers use unencrypted HTTP. Cancel and choose HTTPS in Privacy to require encryption." : "\n\nThis transfer uses Tailscale HTTPS.")
         alert.addButton(withTitle: button).keyEquivalent = ""
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.window.defaultButtonCell = nil

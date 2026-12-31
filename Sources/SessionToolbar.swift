@@ -27,6 +27,23 @@ private extension EnvironmentValues {
     }
 }
 
+// Own the entire mouse sequence inside AppKit. The moving hosting view
+// cannot change the screen-space drag origin or forward a drag to the host.
+private struct ToolbarGrip: NSViewRepresentable {
+    final class Grip: NSView {
+        private var overlay: OverlaySurface? { window?.contentView as? OverlaySurface }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { overlay?.resetPosition(); return }
+            overlay?.beginMove(at: NSEvent.mouseLocation.x)
+        }
+        override func mouseDragged(with event: NSEvent) { overlay?.moveToolbar(to: NSEvent.mouseLocation.x) }
+        override func mouseUp(with event: NSEvent) { overlay?.endMove() }
+    }
+    func makeNSView(context: Context) -> Grip { Grip() }
+    func updateNSView(_ nsView: Grip, context: Context) {}
+}
+
 // The title bar and the floating full-screen controls share labels and actions.
 struct SessionToolbar: View {
     static let inset: CGFloat = 8
@@ -53,7 +70,7 @@ struct SessionToolbar: View {
         let server = readout.serverVersion.map { " · Server " + $0 } ?? ""
         let color = readout.color.map { " · " + $0.rawValue } ?? ""
         let reason = readout.switching ? "switching displays" : readout.rendererBlocked ? "restoring video" : "waiting for video"
-        let input = readout.inputBlocked ? " · Input paused while " + reason : ""
+        let input = readout.guestControls ? " · Continuity · View only" : readout.inputBlocked ? " · Input paused while " + reason : ""
         return "\(name) · Setup via \(route.description) · Media: \(path)" + server + color + input
     }
     @ObservedObject var playback: Playback
@@ -78,11 +95,16 @@ struct SessionToolbar: View {
     var body: some View {
         if fullScreen {
             HStack(spacing: spacing) {
+                if !narrow {
+                    Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.secondary)
+                        .frame(width: 18, height: 32).overlay(ToolbarGrip())
+                        .help("Drag to move the toolbar. Double-click to center.")
+                }
                 status
                 separator
                 buttons.padding(.leading, narrow ? 0 : -5)
             }
-            .padding(.leading, 15)
+            .padding(.leading, narrow ? 15 : 10)
             .padding(.trailing, 6)
             .frame(height: Self.height)
             .fixedSize()
@@ -141,7 +163,7 @@ struct SessionToolbar: View {
                     metric(readout.value.decodeLabel, help: "Average decoding time per video frame on this Mac")
                     separator
                 }
-                metric(readout.value.fpsLabel, help: "Video frames decoded per second on this Mac")
+                metric(readout.value.fpsLabel, help: "Decoded frames per second. Open connection details to check frame spacing and freezes.")
                 if !summary {
                     separator
                     metric(readout.value.latencyLabel + " RTT", width: narrow ? 52 : compact ? 58 : 64,
@@ -194,7 +216,8 @@ struct SessionToolbar: View {
             .accessibilityAction { showStats = true }
     }
 
-    private var speakerLabel: String {
+    var speakerLabel: String {
+        if readout.guestControls { return "Take control to use audio" }
         if playback.checking { return "Checking audio support" }
         if !playback.canToggle { return "Grab Audio to enable playback" }
         let action = playback.settings.muted ? "Unmute on this Mac" : "Mute on this Mac"
@@ -223,7 +246,10 @@ struct SessionToolbar: View {
                 }
             }
             separator
-            if playback.supportsGrab {
+            if let hub = readout.continuity {
+                ContinuityMenu(hub: hub, readout: readout)
+            }
+            if playback.supportsGrab && !readout.guestControls {
                 ToolbarIcon(symbol: "headphones",
                             label: playback.settings.grab ? "Release Audio to \(name)" : "Grab Audio from \(name)",
                             selected: playback.settings.grab,
@@ -233,9 +259,9 @@ struct SessionToolbar: View {
                             playback.ready ? "speaker.wave.2.fill" : "ellipsis.circle",
                         label: speakerLabel,
                         action: playback.toggle)
-                .disabled(!playback.canToggle)
-                .opacity(playback.canToggle ? 1 : 0.4)
-                .accessibilityValue(playback.status)
+                .disabled(!playback.canToggle || readout.guestControls)
+                .opacity(playback.canToggle && !readout.guestControls ? 1 : 0.4)
+                .accessibilityValue(readout.guestControls ? "" : playback.status)
             ToolbarIcon(symbol: capture == .active ? "keyboard.fill" : "keyboard",
                         label: shortcutHelp, selected: capture == .active, action: shortcuts)
                 .contextMenu {
@@ -247,6 +273,7 @@ struct SessionToolbar: View {
                         }.disabled(readout.inputBlocked || readout.preparing || readout.desktop?.inputReady != true)
                     }
                 }
+                .disabled(readout.guestControls)
             ToolbarIcon(symbol: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                         label: fullScreen ? "Exit full screen" : "Enter full screen", action: toggle)
             pinButton

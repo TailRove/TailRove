@@ -1,5 +1,6 @@
 @testable import TailRoveCore
 import SwiftUI
+import Network
 
 func checkSignalingPrivacy() throws {
     let tail = SignalingClient.configuration(lan: false)
@@ -30,7 +31,158 @@ private actor ProbeCount {
     }
 }
 
+@MainActor private func checkServerSetup() throws {
+    typealias Server = TailRemoteServer
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent("TailRove-Setup-" + UUID().uuidString)
+    defer { try? files.removeItem(at: root) }
+    let app = root.appendingPathComponent("TailRemote.app", isDirectory: true)
+    let executable = app.appendingPathComponent("Contents/MacOS/TailRemote")
+    guard Server.find(in: [app]) == nil,
+          Server.action(installed: nil, suggest: true) == .setup,
+          Server.action(installed: nil, suggest: false) == nil,
+          Server.website.absoluteString == "https://tailremote.com/" else {
+        throw ViewerError("Missing server, dismissed suggestion or public link changed")
+    }
+    try files.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let info = ["CFBundleIdentifier": "com.reddawn.tailremote", "CFBundleExecutable": "TailRemote",
+                "CFBundlePackageType": "APPL"]
+    try PropertyListEncoder().encode(info).write(to: app.appendingPathComponent("Contents/Info.plist"))
+    try Data().write(to: executable)
+    try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+    let trashed = root.appendingPathComponent(".Trash/TailRemote.app", isDirectory: true)
+    try files.createDirectory(at: trashed.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try files.copyItem(at: app, to: trashed)
+    guard let found = Server.find(in: [trashed, app]), found.path == app.resolvingSymlinksInPath().path,
+          Server.action(installed: found, suggest: true) == .open,
+          Server.action(installed: found, suggest: false) == .open,
+          !Server.verified(found) else { throw ViewerError("Server detection or unsigned app protection failed") }
+    try files.removeItem(at: app)
+    guard Server.find(in: [app, trashed]) == nil else { throw ViewerError("Removed app still detected") }
+    for serverAction in [Server.Action.setup, .open] {
+        let footer = VStack(spacing: SidebarActionLabel.spacing) {
+            Button {} label: { SidebarActionLabel(title: "Add Computer", icon: "plus.circle") }
+            VStack(spacing: SidebarActionLabel.spacing) {
+                SidebarActionLabel(title: "Set Up Another Mac", icon: "square.and.arrow.up")
+                SidebarActionLabel(title: serverAction.title, icon: serverAction.icon)
+            }
+            SettingsLink { SidebarActionLabel(title: "Settings", icon: "gearshape") }
+        }.buttonStyle(.plain).fixedSize()
+        let size = NSHostingView(rootView: footer).fittingSize
+        guard size.width <= 196, size.height == 4 * 32 + 3 * 12 else {
+            throw ViewerError("Sidebar actions exceed the available width or use uneven spacing")
+        }
+    }
+    for destination in [ServerSetupSheet.Destination.thisMac, .anotherMac] {
+        let size = NSHostingView(rootView: ServerSetupSheet(destination: destination)).fittingSize
+        guard size.width <= 490, size.height < 430 else { throw ViewerError("Setup sheet exceeds viewer") }
+    }
+    print("Server setup, dismissal, signed launch guard, sharing URL and sheet layouts passed")
+}
+
+private func checkRecurringPauses() throws {
+    // Model a steady source and repeated delays with a faster catch-up batch.
+    // Packet jitter remains low even when delivery stops for several frames.
+    for rate in [30, 60, 90, 120] {
+        let tick = 1.0 / Double(rate)
+        for mode in PlaybackMode.allCases {
+            var timing = FramePacing(extendedReserve: true)
+            timing.rate(rate)
+            var previous = 0.0, arrival = 0.0
+            let pause = mode == .smooth ? 0.148 : 0.085
+            let budget = mode == .smooth ? FramePacing.recoveryDelay : FramePacing.maxDelay
+            for i in 0..<(rate * 18) {
+                let pts = Double(i) * tick
+                let late = i > 0 && i < rate * 6 && i % Int(0.524 * Double(rate)) == 0
+                arrival = max(arrival + tick / 5, pts + (late ? pause : 0))
+                let due = timing.schedule(source: pts, now: arrival, mode: mode, jitter: 0.006)
+                guard due >= arrival, due > previous || i == 0, due <= arrival + budget + 0.00001,
+                      mode != .interactive || due == arrival else { throw ViewerError("Playback timing exceeded its budget") }
+                if mode != .interactive && i > rate * 2 && i < rate * 6 {
+                    guard abs(due - previous - tick) < 0.20 * tick else {
+                        throw ViewerError("Recurring delay disrupted scheduled cadence at \(rate) FPS")
+                    }
+                }
+                previous = due
+            }
+            guard previous - arrival < (mode == .smooth ? 0.035 : 0.003) else {
+                throw ViewerError("Reserve remained after the path stabilized")
+            }
+        }
+    }
+    // WebRTC sometimes returns a delayed burst at half the original interval.
+    // Rebuild enough reserve before the next pause without double compression.
+    for mode in [PlaybackMode.balanced, .smooth] {
+        var timing = FramePacing(extendedReserve: true)
+        var arrival = 0.0, previous = 0.0
+        for i in 0...600 {
+            let pts = Double(i) / 60
+            let late = i > 0 && i % 31 == 0
+            arrival = max(arrival + 0.0085, pts + (late ? 0.215 : 0))
+            let due = timing.schedule(source: pts, now: arrival, mode: mode, jitter: 0.006)
+            if i > 180 && due - previous > (mode == .smooth ? 0.060 : 0.130) {
+                throw ViewerError("Partially spaced burst did not rebuild its reserve")
+            }
+            previous = due
+        }
+    }
+    var highRate = FramePacing(extendedReserve: true)
+    highRate.rate(120)
+    for frame in 0...240 {
+        let t = Double(frame) / 120
+        let due = highRate.schedule(source: t, now: t, mode: .smooth, jitter: 0.050, queueCapacity: 6)
+        guard due >= t, due - t <= 5.0 / 120 + 0.00001 else {
+            throw ViewerError("Large video surfaces exceeded the high-rate queue budget")
+        }
+    }
+    let sync = RenderMeter()
+    sync.configure(mode: .smooth, jitter: 0.006)
+    var t = 0.0
+    for frame in 0..<360 {
+        let source = Double(frame) / 60
+        t = max(t + 0.005, source + (frame < 180 && frame % 31 == 30 ? 0.150 : 0))
+        if frame == 180 { sync.setSynchronizedAudio(true) }
+        let due = sync.schedule(source: source, now: t)
+        if frame == 165 && due - t < 0.12 { throw ViewerError("No extended reserve before audio") }
+        if frame > 250 && due != t { throw ViewerError("Audio did not drain the extended reserve") }
+    }
+    var gaps = FrameIntervals()
+    for i in 0...240 { gaps.record(Double(i) * 0.016) }
+    gaps.record(4.0)
+    guard let full = gaps.takeSummary(), full.over80ms == 1, full.consistentPercent == nil else {
+        throw ViewerError("Delivery gaps lost after sample capacity")
+    }
+    for i in 1...19 { gaps.record(4 + Double(i) * 0.016) }
+    gaps.record(4.412)
+    guard let burst = gaps.takeSummary(), burst.over80ms == 1, burst.consistentPercent == 95,
+          gaps.takeSummary() == nil else { throw ViewerError("Inaccurate burst diagnostics") }
+    var a = VideoSample(stream: "A", timestamp: 1, frames: 30, decodeSeconds: nil, freezes: 3)
+    var b = VideoSample(stream: "A", timestamp: 2, frames: 90, decodeSeconds: nil, freezes: 5,
+                        deliveryPauses: 2, scheduledPauses: 0, deliveryConsistency: 80, scheduledConsistency: 99)
+    let stats = b.performance(since: a)
+    guard stats.newFreezes == 2, stats.deliveryPauses == 2, stats.scheduledPauses == 0,
+          stats.scheduledConsistency == 99 else { throw ViewerError("Missing cadence or freeze evidence") }
+    a.freezes = 8
+    b.metal = true
+    guard b.performance(since: a).newFreezes == nil, b.performance(since: a).scheduledConsistency == nil else {
+        throw ViewerError("Invalid renderer or reset freeze data")
+    }
+    var barrier = DisplayBarrier(count: 0, display: nil, extendedReserve: true)
+    let now = ContinuousClock.now
+    guard !barrier.ready(count: 1, size: .zero, now: now),
+          !barrier.ready(count: 2, size: .zero, now: now + .milliseconds(175)),
+          barrier.ready(count: 3, size: .zero, now: now + .milliseconds(195)) else {
+        throw ViewerError("Input enabled while old frames may still be queued")
+    }
+    print("Recurring Wi-Fi delays, adaptive reserve, interval diagnostics and display input barrier passed")
+}
+
 @MainActor func checkImprovements() async throws {
+    try checkServer261()
+    try checkRecurringPauses()
+    try checkContinuity()
+    try await checkContinuityViewer()
+    try checkServerSetup()
     try await checkNativeFeatures()
     try await checkTransferHTTP()
     try checkAdaptiveViewer()
@@ -744,7 +896,10 @@ private func checkSpaceSwipes() throws {
     readout.stylus = true
     readout.stableIdentity = true
     readout.syncedAudio = true
+    precondition(readout.report(lan: true, audio: Playback()).contains("Setup LAN HTTP"))
+    readout.pinnedLAN = true
     let report = readout.report(lan: true, audio: Playback())
+    precondition(report.contains("Setup LAN TLS"))
     guard report.contains("WebRTC startup retried"), report.contains("Requested color HDR10"),
           report.contains("Tablet pen"), report.contains("WebRTC audio clock") else { throw ViewerError("Session capabilities") }
     readout.reset()
@@ -945,4 +1100,268 @@ private func checkSpaceSwipes() throws {
         throw ViewerError("Transfer survived session replacement")
     } catch is CancellationError {}
     print("Clipboard expiry, upload snapshot, replacement rejection, session changes and split storage budgets passed")
+}
+
+@MainActor private func checkContinuity() throws {
+    let now = ContinuousClock.now, mac = UUID(), pad = UUID(), phone = UUID()
+    let invalid = ViewerError("Continuity admission, roles or recovery failed")
+    var room = ContinuityRoom()
+    guard !room.admit(mac,node:"a",name:"Mac",live:["other"],at:now),
+          room.admit(mac,node:"a",name:"Mac",live:[],at:now),
+          !room.admit(pad,node:"b",name:"iPad",live:[],at:now),
+          room.ready(mac,session:"desktop",live:["desktop"],at:now),
+          room.controller == mac,
+          !room.admit(pad,node:"a",name:"iPad",live:room.members,at:now),
+          !room.admit(pad,node:"b",name:"Mac",live:room.members,at:now),
+          room.admit(pad,node:"b",name:"iPad",live:room.members,at:now),
+          !room.ready(pad,session:"desktop",live:room.members,at:now),
+          room.ready(pad,session:"tablet",live:["desktop","tablet"],at:now),
+          room.admit(phone,node:"c",name:"iPhone",live:room.members,at:now),
+          room.ready(phone,session:"phone",live:["desktop","tablet","phone"],at:now),
+          ContinuityHub.valid(room.reply(pad)), room.reply(phone).state == "viewer" else { throw invalid }
+    // Each device may add streams, but it still gets exactly one seat.
+    var tiled = room
+    for (owner, primary) in [(mac,"desktop"),(pad,"tablet"),(phone,"phone")] {
+        tiled.expand(owner,expected:tiled.epoch-1,at:now)
+        guard !tiled.joining else { throw invalid }
+        tiled.expand(owner,expected:tiled.epoch,at:now)
+        let extra = primary + "-extra"
+        let next = tiled.members.union([extra])
+        tiled.action(.init(op:"take",epoch:tiled.epoch),from:pad,at:now)
+        guard tiled.reply(phone).expanding == primary, tiled.switching == nil,
+              !tiled.expanded(owner,session:primary,live:next,at:now),
+              !tiled.expanded(owner,session:extra,live:tiled.members,at:now),
+              !tiled.expanded(owner == mac ? pad : mac,session:extra,live:next,at:now),
+              tiled.reconcile(next,at:now), tiled.expanded(owner,session:extra,live:next,at:now),
+              tiled.names.count == 3, tiled.panes[primary] == [extra],
+              ContinuityHub.valid(tiled.reply(mac)) else { throw invalid }
+    }
+    var malformed = tiled.reply(mac)
+    malformed.panes = ["desktop":["phone"]]
+    guard !ContinuityHub.valid(malformed) else { throw invalid }
+    malformed = tiled.reply(mac)
+    malformed.panes?["orphan"] = []
+    guard !ContinuityHub.valid(malformed) else { throw invalid }
+    tiled.action(.init(op:"kick",session:"tablet-extra",epoch:tiled.epoch),from:mac,at:now)
+    guard tiled.kicked == nil else { throw invalid }
+    tiled.action(.init(op:"kick",session:"tablet",epoch:tiled.epoch),from:mac,at:now)
+    tiled.leave(pad,at:now)
+    guard tiled.retired == ["tablet","tablet-extra"], tiled.members.count == 4,
+          tiled.reconcile(["desktop","phone","phone-extra"],at:now), tiled.names.count == 2,
+          tiled.controller == mac, tiled.panes == ["phone":["phone-extra"]] else { throw invalid }
+    tiled.expand(mac,expected:tiled.epoch,at:now)
+    guard tiled.expanded(mac,session:nil,live:tiled.members,at:now), tiled.stable else { throw invalid }
+    for i in 0..<1000 {
+        let from = i.isMultiple(of:2) ? mac : pad
+        let to = from == mac ? pad : mac
+        room.action(.init(op:"take",epoch:room.epoch),from:to,at:now)
+        room.action(.init(op:"released",epoch:room.epoch-1),from:from,at:now)
+        guard room.label.isEmpty, room.reply(from).state == "release", room.reply(to).state == "viewer" else { throw invalid }
+        room.action(.init(op:"released",epoch:room.epoch),from:from,at:now)
+        guard room.controller == to, room.reply(to).state == "control" else { throw invalid }
+    }
+    var unknown = room
+    guard !unknown.reconcile(["tablet","desktop","other"],at:now), unknown.ended else { throw invalid }
+    var timeout = room
+    timeout.action(.init(op:"take",epoch:room.epoch),from:phone,at:now)
+    guard !timeout.reconcile(room.members,at:now + .seconds(4)) else { throw invalid }
+    room.action(.init(op:"kick",session:"desktop",epoch:room.epoch),from:phone,at:now)
+    room.action(.init(op:"kick",session:"desktop",epoch:room.epoch),from:mac,at:now)
+    room.action(.init(op:"kick",session:"phone",epoch:room.epoch-1),from:mac,at:now)
+    guard room.kicked == nil else { throw invalid }
+    room.action(.init(op:"take",epoch:room.epoch),from:pad,at:now)
+    room.action(.init(op:"released",epoch:room.epoch),from:mac,at:now)
+    room.action(.init(op:"kick",session:"desktop",epoch:room.epoch),from:pad,at:now)
+    guard room.reply(mac).state == "kicked", room.reply(pad).state == "control" else { throw invalid }
+    room.leave(mac,at:now)
+    guard !room.stable, room.reconcile(["tablet","phone"],at:now), room.stable, room.controller == pad else { throw invalid }
+    room.leave(pad,at:now)
+    room.action(.init(op:"take",epoch:room.epoch),from:phone,at:now)
+    guard room.controller == nil, room.reconcile(["phone"],at:now + .seconds(2)) else { throw invalid }
+    room.action(.init(op:"take",epoch:room.epoch),from:phone,at:now + .seconds(2))
+    guard room.controller == phone, room.names.count == 1, !room.ping(phone,at:now + .seconds(4)) else { throw invalid }
+    typealias Node = ContinuityDirectory.Node
+    let me = Node(ID:"one", DNSName:nil, UserID:10,TailscaleIPs:["self"],Tags:nil,Expired:false,Online:true)
+    for (user,expired,tags) in [(UInt64(10),false,[] as [String]),(11,false,[]),(10,true,[]),(10,false,["service"])] {
+        let other = Node(ID:"two",DNSName:nil,UserID:user,TailscaleIPs:["peer"],Tags:tags,Expired:expired,Online:true)
+        let directory = ContinuityDirectory(BackendState:"Running",local:me,Peer:["two":other])
+        guard (directory.member(localIP:"self",remoteIP:"peer") == "two") == (user == 10 && !expired && tags.isEmpty),
+              directory.member(localIP:"peer",remoteIP:"self") == nil else { throw invalid }
+    }
+    let model = VideoReadout()
+    model.guestControls = true
+    guard model.inputBlocked else { throw invalid }
+    model.reset()
+    guard !model.inputBlocked, model.continuity == nil else { throw invalid }
+    print("Continuity account checks, 1000 handoffs, controller-only removal, roster and recovery passed")
+}
+
+@MainActor private final class RoomLink: ContinuityChannel {
+    var room = ContinuityRoom()
+    let mac = UUID(), pad = UUID()
+    var calls = [String]()
+    var closed = false
+    func send(_ request: ContinuityRequest) async throws -> ContinuityReply {
+        calls.append(request.op)
+        if request.op == "ready" {
+            guard let session = request.session, room.ready(mac,session:session,live:room.members.union([session]),at:.now)
+            else { throw ViewerError("Invalid ready") }
+        } else if request.op == "expand" {
+            room.expand(mac,expected:request.epoch,at:.now)
+        } else if ["expanded","cancelExpand"].contains(request.op) {
+            guard room.expanded(mac,session:request.session,live:room.members.union([request.session].compactMap { $0 }),at:.now)
+            else { throw ViewerError("Invalid pane") }
+        } else { room.action(request,from:mac,at:.now) }
+        return room.reply(mac)
+    }
+    func close() { closed = true }
+}
+
+@MainActor private func checkContinuityViewer() async throws {
+    let link = RoomLink(), model = VideoReadout()
+    let failed = ViewerError("Continuity observer or control transfer failed")
+    guard link.room.admit(link.mac,node:"a",name:"Mac",live:[],at:.now) else { throw failed }
+    let hub = ContinuityHub(link,link.room.reply(link.mac),group:link.room.group)
+    var paused = false, kicked = false
+    hub.changed = { shared, blocked in
+        model.continuity = shared ? hub : nil
+        paused = blocked
+    }
+    defer { hub.changed = nil }
+    hub.ended = { kicked = $0 }
+    hub.drained = { paused }
+    hub.connected("desktop")
+    try await hub.step()
+    guard !paused, hub.local, !hub.multiple, model.continuity == nil,
+          link.room.admit(link.pad,node:"b",name:"iPad",live:["desktop"],at:.now) else { throw failed }
+    try await hub.step()
+    guard paused, !hub.multiple, !hub.canTake,
+          link.room.ready(link.pad,session:"tablet",live:["desktop","tablet"],at:.now) else { throw failed }
+    try await hub.step()
+    guard !paused, hub.multiple, hub.canKick("tablet"), !hub.canKick("desktop") else { throw failed }
+    try measureSharedToolbar(model)
+    link.room.action(.init(op:"take",epoch:link.room.epoch),from:link.pad,at:.now)
+    try await hub.step()
+    guard paused, !hub.local, link.room.label.isEmpty else { throw failed }
+    try await hub.step()
+    guard hub.controller == "iPad", !hub.canKick("tablet"), hub.canTake else { throw failed }
+    hub.kick("tablet")
+    try await hub.step()
+    guard link.calls.last == "poll" else { throw failed }
+    hub.take()
+    try await hub.step()
+    guard !hub.canTake, paused else { throw failed }
+    link.room.action(.init(op:"released",epoch:link.room.epoch),from:link.pad,at:.now)
+    try await hub.step()
+    guard hub.local, hub.canKick("tablet") else { throw failed }
+    hub.kick("tablet")
+    try await hub.step()
+    guard link.room.kicked == link.pad else { throw failed }
+    link.room.leave(link.pad,at:.now)
+    guard link.room.reconcile(["desktop"],at:.now) else { throw failed }
+    try await hub.step()
+    guard hub.local, !hub.multiple, model.continuity == nil,
+          link.room.admit(link.pad,node:"b",name:"iPad",live:["desktop"],at:.now),
+          link.room.ready(link.pad,session:"fresh",live:["desktop","fresh"],at:.now) else { throw failed }
+    try await hub.step()
+    guard !hub.canKick("tablet") else { throw failed }
+    link.room.action(.init(op:"take",epoch:link.room.epoch),from:link.pad,at:.now)
+    try await hub.step()
+    try await hub.step()
+    link.room.action(.init(op:"kick",session:"desktop",epoch:link.room.epoch),from:link.pad,at:.now)
+    try await hub.step()
+    guard kicked, link.closed, !hub.local, !hub.canTake else { throw failed }
+    let peers = RoomLink()
+    guard peers.room.admit(peers.mac,node:"mac",name:"Mac",live:[],at:.now) else { throw failed }
+    let viewer = ContinuityHub(peers,peers.room.reply(peers.mac),group:peers.room.group)
+    defer { viewer.shutdown() }
+    viewer.connected("root")
+    try await viewer.step()
+    viewer.start()
+    let first = try await viewer.reservePane()
+    guard viewer.paneAuthorized, !viewer.canTake, !viewer.local else { throw failed }
+    try await viewer.finishPane(first,id:"secondary")
+    guard viewer.local, !viewer.multiple, viewer.members == ["root","secondary"] else { throw failed }
+    let second = try await viewer.reservePane()
+    try await viewer.finishPane(second,id:nil)
+    guard !viewer.paneAuthorized, viewer.local, peers.room.panes == ["root":["secondary"]]
+        else { throw failed }
+    print("Continuity multi-display admission, cancellation, child retirement and grouped removal passed")
+    print("Continuity viewer, both toolbar layouts, held release, stale actions and removal passed")
+}
+
+@MainActor private func measureSharedToolbar(_ model: VideoReadout) throws {
+    for floating in [false,true] {
+        for width: CGFloat in [560,640,650,700,880,1020,1060] {
+            let view = SessionToolbar(name:"Studio MacBook 16",dimensions:CGSize(width:3456,height:2234),
+                kind:.physical,fullScreen:floating,capture:.active,readout:model,playback:Playback(),
+                shortcuts:{},toggle:{},disconnect:{})
+            model.guestControls = true
+            guard view.speakerLabel == "Take control to use audio" else { throw ViewerError("Observer audio hint") }
+            model.guestControls = false
+            guard view.speakerLabel != "Take control to use audio" else { throw ViewerError("Stale audio hint") }
+            let layout = SessionBarLayout(width:width,floating:floating)
+            let size = NSHostingView(rootView:view.modifier(layout)).fittingSize
+            guard size.width <= width - (floating ? 0 : 90), size.height <= (floating ? OverlaySurface.barHeight : 26)
+            else { throw ViewerError("Shared session toolbar did not fit at width \(width)") }
+        }
+    }
+}
+
+@MainActor private func checkServer261() throws {
+    let ip = "192.0.2.4"
+    let tunnel = (IPv4Address(ip)!, "utun14")
+    precondition(ContinuityTransport.matches(tunnel, address: ip, interface: "utun14"))
+    precondition(!ContinuityTransport.matches(tunnel, address: ip, interface: "utun13"))
+    precondition(!ContinuityTransport.matches(tunnel, address: "192.0.2.5", interface: "utun14"))
+    precondition(!ContinuityTransport.matches(nil, address: ip, interface: "utun14"))
+    let local = LocalSubnet(interface:"en0", address:0x0a000001, mask:0xffffff00)
+    guard MediaPath.selected(local:"10.0.0.1", remote:nil, networks:[local]) == "LAN",
+          MediaPath.selected(local:"10.0.0.1", remote:"100.64.0.2", networks:[local]) == "LAN",
+          MediaPath.selected(local:"100.64.0.1", remote:nil, networks:[local]) == "Tail",
+          MediaPath.selected(local:"100.64.0.1", remote:"10.0.0.2", networks:[local]) == "LAN",
+          MediaPath.selected(local:nil, remote:nil, networks:[local]) == nil,
+          MediaPath.selected(local:"100.64.0.1", remote:"203.0.113.2", networks:[local]) == nil else {
+        throw ViewerError("Incorrect selected candidate pair")
+    }
+    let info = DirectIdentity(deviceId:"example-host-001",hostKey:String(repeating:"_",count:43),methods:["code","approval"])
+    let login = LANLogin(identity:info,code:"sample")
+    let decoded = try LANLogin.decode(login.encoded())
+    try decoded.check(info,expected:info.deviceId)
+    let different = DirectIdentity(deviceId:info.deviceId,hostKey:String(repeating:"-",count:43),methods:["code"])
+    guard decoded.code == "sample", try LANLogin.decode("legacy").identity == nil,
+          (try? decoded.check(nil, expected:nil)) == nil,
+          (try? decoded.check(different, expected:info.deviceId)) == nil,
+          (try? decoded.check(info, expected:"different-host-id")) == nil,
+          (try? LANLogin.decode("{broken")) == nil else { throw ViewerError("Lost key or device binding") }
+    let source = #"{"supportsQualityMode":true,"sessions":[{"id":"viewer","dataSaver":true,"quality":0.85,"tailVisionMode":"quality","encoderFallbackReason":"private-name","targetBitrateBps":3200000,"outputBitrateBps":2900000}],"displays":[]}"#
+    let host = try JSONDecoder().decode(Host.self,from:Data(source.utf8))
+    let old = try JSONDecoder().decode(Host.self,from:Data(#"{"supportsQualityMode":"yes","displays":[]}"#.utf8))
+    var stats = EncoderStats(networkPath:nil)
+    stats.maxBitrateBps = 5_000_000
+    stats.mergeQuality(host.sessions?.first?.quality)
+    guard host.supportsQualityMode == true, old.supportsQualityMode == nil,
+          stats.quality == 0.85, stats.modeLabel == "Quality", stats.saverLabel == "On",
+          stats.qualityReport.contains("Mbps"), !stats.qualityReport.contains("private-name"),
+          VideoProfile.high.saverFlag(supported:true) == false, VideoProfile.saver.saverFlag(supported:true) == true,
+          VideoProfile.economy.saverFlag(supported:false) == nil else { throw ViewerError("Quality mode compatibility") }
+    var offer = Offer(sdp:"test", displayID:"main", clientId:"viewer")
+    guard !String(decoding:try JSONEncoder().encode(offer),as:UTF8.self).contains("dataSaver") else { throw ViewerError("Legacy offer") }
+    offer.dataSaver = true
+    guard String(decoding:try JSONEncoder().encode(offer),as:UTF8.self).contains("dataSaver") else { throw ViewerError("Saver offer") }
+    let surface = OverlaySurface(frame:NSRect(x:0,y:0,width:1000,height:500),bar:NSView())
+    surface.centerToolbar(measurement:600)
+    surface.beginMove(at:100)
+    surface.moveToolbar(to:1000)
+    guard surface.barRegion.frame.maxX == 1000 else { throw ViewerError("Toolbar right clamp") }
+    surface.moveToolbar(to:108)
+    guard surface.barRegion.frame.midX == 500 else { throw ViewerError("Toolbar snap") }
+    surface.moveToolbar(to:-500)
+    guard surface.barRegion.frame.minX == 0 else { throw ViewerError("Toolbar left clamp") }
+    surface.endMove()
+    surface.resetPosition()
+    guard surface.barRegion.frame.midX == 500, DesktopView.remoteCursor("copy") === NSCursor.dragCopy,
+          DesktopView.remoteCursor("alias") === NSCursor.dragLink, DesktopView.remoteCursor("untrusted") === NSCursor.arrow
+    else { throw ViewerError("Toolbar reset or cursor mapping") }
+    print("2.6.1 pins, route checks, quality, reports, cursor mapping and toolbar bounds passed")
 }

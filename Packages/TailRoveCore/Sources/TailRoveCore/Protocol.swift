@@ -322,7 +322,22 @@ public struct Offer: Encodable, Sendable {
     public var maxWidth: Int?
     public var maxHeight: Int?
 }
-public struct Answer: Decodable, Sendable { public let sessionID, sdp: String }
+public struct Answer: Decodable, Sendable {
+    public let sessionID, sdp: String
+    public let nativeTouch: Bool?
+    public let touchEpoch: UInt8?
+
+    public init(from decoder: Decoder) throws {
+        enum Field: CodingKey { case sessionID, sdp, nativeTouch, touchEpoch }
+        let fields = try decoder.container(keyedBy: Field.self)
+        sessionID = try fields.decode(String.self, forKey: .sessionID)
+        sdp = try fields.decode(String.self, forKey: .sdp)
+        // A malformed optional capability must not prevent ordinary pointer use.
+        touchEpoch = try? fields.decode(UInt8.self, forKey: .touchEpoch)
+        let enabled = try? fields.decode(Bool.self, forKey: .nativeTouch)
+        nativeTouch = enabled == true && (touchEpoch ?? 0) == 0 ? false : enabled
+    }
+}
 
 public struct Point: Equatable, Sendable {
     public let x, y: UInt16
@@ -362,6 +377,42 @@ private extension Data {
 }
 
 public enum Wire: Sendable {
+    public static func supportsInput262(_ version: String?) -> Bool {
+        guard let version, version.utf8.count <= 32 else { return false }
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+        let numbers = parts.compactMap { UInt32($0) }
+        guard numbers.count == 3, numbers.map(String.init).joined(separator: ".") == version else { return false }
+        return !numbers.lexicographicallyPrecedes([2, 6, 2])
+    }
+
+    // Slot numbers identify fingers across frames. Points follow the occupied slots
+    // in ascending order. An empty frame releases all contacts in the current epoch.
+    public static func touch(epoch: UInt8, sequence: UInt16,
+                             contacts: [Int: (phase: UInt8, point: Point)]) -> Data? {
+        guard epoch != 0, contacts.count <= 10 else { return nil }
+        var phases: UInt32 = 0
+        for (slot, contact) in contacts {
+            guard (0..<10).contains(slot), (1...4).contains(contact.phase) else { return nil }
+            phases |= UInt32(contact.phase) << (slot * 3)
+        }
+        var packet = Data([0x0A, epoch])
+        packet.little(sequence)
+        packet.little(phases)
+        for slot in 0..<10 {
+            guard let contact = contacts[slot] else { continue }
+            packet.little(contact.point.x)
+            packet.little(contact.point.y)
+        }
+        return packet
+    }
+
+    public static func touchCapability(_ data: Data) -> (enabled: Bool, epoch: UInt8)? {
+        guard data.count == 3, data.first == 0x19 else { return nil }
+        let enabled = data[data.startIndex + 1], epoch = data[data.startIndex + 2]
+        guard enabled <= 1, enabled == 0 || epoch != 0 else { return nil }
+        return (enabled == 1, epoch)
+    }
+
     public static func text(_ text: String) -> Data? {
         guard !text.isEmpty, text.utf8.count <= Int(UInt16.max) else { return nil }
         var data = Data([7])
@@ -392,8 +443,12 @@ public enum Wire: Sendable {
         return data
     }
 
-    public static func wheel(_ p: Point, dx: Float, dy: Float, mods: UInt8, pixel: Bool) -> Data {
-        var data = Data([4, mods, pixel ? 3 : 2])
+    public static func wheel(_ p: Point, dx: Float, dy: Float, mods: UInt8, pixel: Bool,
+                             continuous: Bool = false, momentum: Bool = false) -> Data {
+        var flags: UInt8 = pixel ? 3 : 2
+        if continuous || momentum { flags |= 4 }
+        if momentum { flags |= 8 }
+        var data = Data([4, mods, flags])
         data.little(p.x)
         data.little(p.y)
         data.little(dx.bitPattern)

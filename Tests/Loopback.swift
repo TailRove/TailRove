@@ -1495,6 +1495,21 @@ final class TestHost: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegat
     // Exercise AppKit's tablet subtype in memory. No events are posted to macOS.
     let tabletSession = Session()
     tile.tileSession = tabletSession
+    guard !tile.sendCapsTap() else { throw ViewerError("Unsupported Caps Lock tap") }
+    tabletSession.readout.capsTap = true
+    let beforeCaps = other.received.count
+    guard tile.sendCapsTap() else { throw ViewerError("Caps Lock action unavailable") }
+    tile.sendKey(.init(code: 57, down: true, mods: 0), timestamp: 1)
+    tile.sendKey(.init(code: 57, down: false, mods: 0), timestamp: 1.1)
+    tile.sendKey(.init(code: 57, down: true, mods: 0), timestamp: 2)
+    tile.releaseKeys()
+    for _ in 0..<60 where other.received.count < beforeCaps + 6 { try await Task.sleep(for: .milliseconds(20)) }
+    let capsDown = Wire.key("CapsLock", down: true, mods: 0)
+    let capsUp = Wire.key("CapsLock", down: false, mods: 32)
+    guard Array(other.received.dropFirst(beforeCaps)) == [capsDown, capsUp, capsDown, capsUp,
+            capsDown, Wire.key("CapsLock", down: false, mods: 0)] else {
+        throw ViewerError("Caps Lock tap or held release failed")
+    }
     guard !tile.sendHangul() else { throw ViewerError("Unsupported Hangul command") }
     tabletSession.readout.hangul = true
     tabletSession.readout.stylus = true

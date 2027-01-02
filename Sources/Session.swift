@@ -631,6 +631,8 @@ struct StreamStartup {
         readout.serverVersion = host.update?.current
         readout.stylus = host.stylus == true
         readout.hangul = Keyboard.supportsHangul(platform: host.platform, version: host.update?.current)
+        readout.extendedWheel = Wire.supportsInput262(host.update?.current)
+        readout.capsTap = host.platform == "macos" && readout.extendedWheel
         verifiedIdentity = host.deviceId
         legacySessionList = host.sessions == nil
         readout.stableIdentity = host.deviceId != nil
@@ -1296,6 +1298,8 @@ struct StreamStartup {
                 readout.serverVersion = owner.readout.serverVersion
                 readout.stylus = owner.readout.stylus
                 readout.hangul = owner.readout.hangul
+                readout.extendedWheel = owner.readout.extendedWheel
+                readout.capsTap = owner.readout.capsTap
                 verifiedIdentity = owner.verifiedIdentity
                 readout.stableIdentity = owner.readout.stableIdentity
                 readout.serverUpdate = owner.readout.serverUpdate

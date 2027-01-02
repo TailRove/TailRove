@@ -1,4 +1,5 @@
 import Foundation
+import TailRoveCore
 import WebRTC
 
 // Platform adapters decide which clipboard requests to accept and how to
@@ -15,6 +16,7 @@ import WebRTC
     var onEnd: ((String) -> Void)?
     var onCursor: (() -> Void)?
     var onUpdate: (() -> Void)?
+    var onTouchCapability: ((Bool, UInt8) -> Void)?
     private var nextUpdate = ContinuousClock.now
     var cursor = "default" {
         didSet { if oldValue != cursor { onCursor?() } }
@@ -27,6 +29,7 @@ import WebRTC
         onEnd = nil
         onCursor = nil
         onUpdate = nil
+        onTouchCapability = nil
     }
 
     func receive(_ data: Data, binary: Bool) {
@@ -38,6 +41,9 @@ import WebRTC
             case "session-locked": onEnd?("The remote computer locked the session.")
             default: break
             }
+        } else if data.first == 0x19 {
+            let cap = Wire.touchCapability(data)
+            onTouchCapability?(cap?.enabled ?? false, cap?.epoch ?? 0)
         } else if data.first == 0x16 {
             // Use the event only as a hint. Fetch the authoritative, bounded status.
             if data.count >= 9, .now >= nextUpdate {

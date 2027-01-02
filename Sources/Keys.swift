@@ -1,4 +1,29 @@
 import AppKit
+import IOKit.hidsystem
+
+// flagsChanged describes a latched state on some keyboards, not a physical
+// press and release. Never derive a tap from two lock toggles.
+struct CapsTap {
+    private var pressedAt: TimeInterval?
+
+    // The stateless bits describe the physical key, independently of the LED.
+    static func physicalPress(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.rawValue & UInt(NX_ALPHASHIFT_STATELESS_MASK | NX_DEVICE_ALPHASHIFT_STATELESS_MASK) != 0
+    }
+
+    mutating func releaseIsTap(code: UInt16, down: Bool, mods: UInt8, repeated: Bool,
+                               timestamp: TimeInterval?, supported: Bool) -> Bool {
+        let start = pressedAt
+        pressedAt = nil
+        guard supported, code == 57, !repeated, mods == 0, let timestamp, timestamp.isFinite else { return false }
+        if down {
+            if start == nil { pressedAt = timestamp }
+            return false
+        }
+        guard let start else { return false }
+        return timestamp >= start && timestamp - start < 0.5
+    }
+}
 
 extension NSEvent.ModifierFlags {
     var wireBits: UInt8 {

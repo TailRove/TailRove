@@ -60,11 +60,16 @@ struct WheelSample {
     let modifiers: UInt8
     let pixel: Bool
     let phase, momentum: UInt
+    var extendedFlags = false
 
-    var packet: Data { Wire.wheel(point, dx: dx, dy: dy, mods: modifiers, pixel: pixel) }
+    var packet: Data {
+        Wire.wheel(point, dx: dx, dy: dy, mods: modifiers, pixel: pixel,
+                   continuous: extendedFlags && (pixel || phase != 0),
+                   momentum: extendedFlags && momentum != 0)
+    }
     mutating func merge(_ next: Self) -> Bool {
         guard pixel, next.pixel, modifiers == next.modifiers, point == next.point,
-              phase == next.phase, momentum == next.momentum,
+              extendedFlags == next.extendedFlags, phase == next.phase, momentum == next.momentum,
               dx * next.dx >= 0, dy * next.dy >= 0,
               abs(dx + next.dx) <= 120, abs(dy + next.dy) <= 120 else { return false }
         dx += next.dx
@@ -136,6 +141,10 @@ struct WheelSample {
             }
         }
         return !audio.isDisjoint(with: video)
+    }
+    var onTouchCapability: ((Bool, UInt8) -> Void)? {
+        get { clipboardChannel.onTouchCapability }
+        set { clipboardChannel.onTouchCapability = newValue }
     }
     var onUpdate: (() -> Void)? {
         get { clipboardChannel.onUpdate }

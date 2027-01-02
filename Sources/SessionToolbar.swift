@@ -265,6 +265,13 @@ struct SessionToolbar: View {
             ToolbarIcon(symbol: capture == .active ? "keyboard.fill" : "keyboard",
                         label: shortcutHelp, selected: capture == .active, action: shortcuts)
                 .contextMenu {
+                    if readout.capsTap {
+                        Button("Switch Input Source with Caps Lock") {
+                            if readout.desktop?.sendCapsTap() != true {
+                                readout.desktop?.showNotice("Release held keys and wait for the display to reconnect.")
+                            }
+                        }.disabled(readout.inputBlocked || readout.preparing || readout.desktop?.inputReady != true)
+                    }
                     if readout.hangul {
                         Button("Switch Korean / English · 한/영") {
                             if readout.desktop?.sendHangul() != true {

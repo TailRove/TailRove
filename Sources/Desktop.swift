@@ -63,6 +63,8 @@ final class DesktopView: NSView {
     }
     private var keys = Set<UInt16>()
     private var languageKey: String?
+    private var capsTap = CapsTap()
+    var supportsCapsTap: Bool { readout?.capsTap == true }
     private weak var penOwner: DesktopView?
     private var penPoint: Point?
     private var penEraser = false
@@ -274,6 +276,7 @@ final class DesktopView: NSView {
     }
 
     func releaseKeys() {
+        capsTap = CapsTap()
         paste?.cancel()
         paste = nil
         deferredKeys.removeAll()
@@ -303,11 +306,15 @@ final class DesktopView: NSView {
 
     private func key(_ event: NSEvent, down: Bool) {
         sendKey(.init(code: event.keyCode, down: down, mods: event.modifierFlags.wireBits,
-                      repeated: event.type == .keyDown && event.isARepeat))
+                      repeated: event.type == .keyDown && event.isARepeat),
+                timestamp: event.timestamp)
     }
 
-    func sendKey(_ stroke: CapturedKeyboard.Stroke) {
-        guard stage?.session?.readout.inputBlocked != true else { return }
+    func sendKey(_ stroke: CapturedKeyboard.Stroke, timestamp: TimeInterval? = nil) {
+        guard readout?.inputBlocked != true else { capsTap = CapsTap(); return }
+        let tap = capsTap.releaseIsTap(code: stroke.code, down: stroke.down, mods: stroke.mods,
+            repeated: stroke.repeated, timestamp: timestamp,
+            supported: supportsCapsTap && paste == nil && (stroke.down ? keys.isEmpty : keys == [57]))
         for (_, tile) in tiles { tile.receiver?.finishInput() }
         if paste != nil {
             deferredKeys.append(stroke)
@@ -340,7 +347,7 @@ final class DesktopView: NSView {
             default: break
             }
         }
-        forward(stroke)
+        forward(tap ? .init(code: 57, down: false, mods: 0x20) : stroke)
     }
 
     // Preserve Command-V, V-up, Command-up and subsequent typing in order
@@ -403,6 +410,10 @@ final class DesktopView: NSView {
 
     override func flagsChanged(with event: NSEvent) {
         guard let flag = Keyboard.modifiers[event.keyCode] else { return }
+        if supportsCapsTap, event.keyCode == 57, CapsTap.physicalPress(event.modifierFlags) {
+            if !keys.contains(57) { key(event, down: true) }
+            return
+        }
         key(event, down: event.modifierFlags.contains(flag) && !keys.contains(event.keyCode))
     }
     private func handleCaptureShortcut(_ event: NSEvent) -> Bool {
@@ -472,6 +483,13 @@ final class DesktopView: NSView {
         let up = receiver.send(Wire.key(action.key, down: false, mods: 2))
         let released = receiver.send(Wire.key("ControlLeft", down: false, mods: 0))
         return down && up && released
+    }
+
+    func sendCapsTap() -> Bool {
+        guard readout?.capsTap == true, readout?.inputBlocked == false, inputReady,
+              !busy, (superview as? DesktopView)?.busy != true,
+              let receiver, receiver.send(Wire.key("CapsLock", down: true, mods: 0)) else { return false }
+        return receiver.send(Wire.key("CapsLock", down: false, mods: 0x20))
     }
 
     func sendHangul() -> Bool {
@@ -735,7 +753,8 @@ final class DesktopView: NSView {
               let p = Geometry.point(target.convert(event.locationInWindow, from: nil), target.video.frame) else { return }
         let sample = WheelSample(point: p, dx: -Float(event.scrollingDeltaX), dy: -Float(event.scrollingDeltaY),
             modifiers: event.modifierFlags.wireBits, pixel: event.hasPreciseScrollingDeltas,
-            phase: event.phase.rawValue, momentum: event.momentumPhase.rawValue)
+            phase: event.phase.rawValue, momentum: event.momentumPhase.rawValue,
+            extendedFlags: target.readout?.extendedWheel == true)
         let rolling = [event.phase, event.momentumPhase].allSatisfy { $0.isEmpty || $0 == .changed }
         target.receiver?.scroll(sample, continuous: rolling && sample.pixel && buttons.isEmpty)
     }

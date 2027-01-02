@@ -26,6 +26,8 @@ enum VirtualDisplayAction {
     @Published var mode = PlaybackMode.balanced
     @Published var stylus = false
     @Published var hangul = false
+    @Published var capsTap = false
+    var extendedWheel = false
     @Published var stableIdentity = false
     @Published var pinnedLAN = false
     @Published var requestedHDR = false
@@ -159,6 +161,8 @@ enum VirtualDisplayAction {
         serverVersion = nil
         stylus = false
         hangul = false
+        capsTap = false
+        extendedWheel = false
         stableIdentity = false
         pinnedLAN = false
         requestedHDR = false

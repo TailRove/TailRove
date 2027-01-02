@@ -1,5 +1,11 @@
 # TailRove changelog
 
+## [1.12.0](https://github.com/TailRove/TailRove/releases/tag/v1.12.0) · Keyboard switching and trackpad scrolling
+
+- **Switch keyboards on the remote Mac.** Right-click the viewer’s keyboard button and choose **Switch Input Source with Caps Lock**. This works even if you use Caps Lock as Hyper locally. The remote Mac needs TailRemote Server 2.6.2 or later, a non-Latin input source and Caps Lock switching enabled.
+- **Trackpad scrolling.** TailRove tells compatible servers when a scroll gesture continues or carries momentum after you lift your fingers. Older servers keep their previous scrolling behavior.
+- The shared viewer code recognizes Windows touch capabilities. The Mac trackpad still controls the pointer and gestures.
+
 ## [1.11.0](https://github.com/TailRove/TailRove/releases/tag/v1.11.0) · Smoother playback and easier Mac setup
 
 ### Smoother video over Wi-Fi

@@ -927,6 +927,38 @@ private func checkSpaceSwipes() throws {
         channel.receive(packet, binary: true)
     }
     guard changes == 1 else { throw ViewerError("Update event coalescing") }
+    var touchEvents = [UInt8]()
+    channel.onTouchCapability = { touchEvents.append($0 ? $1 : 0) }
+    channel.receive(Data([25,1,7]), binary: true)
+    channel.receive(Data([25,1,0]), binary: true)
+    channel.invalidate()
+    channel.receive(Data([25,1,8]), binary: true)
+    var extended = tick
+    extended.extendedFlags = true
+    let momentum = WheelSample(point: tick.point, dx: 0, dy: 1, modifiers: 0, pixel: true,
+                               phase: 0, momentum: 1, extendedFlags: true)
+    guard touchEvents == [7,0], tick.packet[2] == 3, extended.packet[2] == 7,
+          !extended.merge(tick), momentum.packet[2] == 15 else { throw ViewerError("Extended wheel and touch") }
+    var caps = CapsTap()
+    var keyboard262 = CapturedKeyboard()
+    let physical = NSEvent.ModifierFlags(rawValue: 0x80)
+    guard CapsTap.physicalPress(.init(rawValue: 0x01000000)), !CapsTap.physicalPress(.capsLock),
+          keyboard262.route(.flagsChanged, code: 57, flags: physical) == .pass,
+          keyboard262.route(.flagsChanged, code: 57, flags: physical, capsTap: true)
+            == .send([.init(code: 57, down: true, mods: 0)]),
+          keyboard262.route(.flagsChanged, code: 57, flags: physical, capsTap: true) == .send([]),
+          keyboard262.route(.flagsChanged, code: 57, flags: [], capsTap: true)
+            == .send([.init(code: 57, down: false, mods: 0)]) else { throw ViewerError("Stateless Caps Lock") }
+    func press(_ down: Bool, _ time: Double?, mods: UInt8 = 0, code: UInt16 = 57,
+               repeatKey: Bool = false, supported: Bool = true) -> Bool {
+        caps.releaseIsTap(code: code, down: down, mods: mods, repeated: repeatKey,
+                          timestamp: time, supported: supported)
+    }
+    guard !press(true, 1), press(false, 1.49), !press(true, 2), !press(false, 2.5),
+          !press(true, 3), !press(true, 3.1, code: 0), !press(false, 3.2),
+          !press(true, 4), !press(true, 4.1, repeatKey: true), !press(false, 4.2),
+          !press(true, nil, mods: 16), !press(false, nil), !press(true, 5), !press(false, 5.1, mods: 1),
+          !press(true, 6, supported: false), !press(false, 6.1) else { throw ViewerError("Physical Caps Lock tap") }
     print("Scaled switches, metadata, ownership, low FPS, path changes, decoder budgets, display settings, pixel mapping, wheel, HEVC and report privacy passed")
 }
 

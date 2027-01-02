@@ -25,7 +25,7 @@ struct CapturedKeyboard {
     private static let hyperKeys: [UInt16] = [59, 58, 56, 55]
 
     mutating func route(_ type: CGEventType, code: UInt16, flags: NSEvent.ModifierFlags,
-                        repeated: Bool = false, switching: Bool = false) -> Action {
+                        repeated: Bool = false, switching: Bool = false, capsTap: Bool = false) -> Action {
         let mods = flags.intersection([.control, .command, .option, .shift])
         if type == .keyDown && code == ShortcutChoice.capture.code && mods == [.control, .option, .shift] && !hyper {
             return repeated ? .send([]) : .release
@@ -58,7 +58,12 @@ struct CapturedKeyboard {
         switch type {
         case .flagsChanged:
             guard let flag = Keyboard.modifiers[code] else { return .pass }
-            down = flags.contains(flag) && !held.contains(code)
+            if capsTap, code == 57, CapsTap.physicalPress(flags) {
+                if held.contains(code) { return .send([]) }
+                down = true
+            } else {
+                down = flags.contains(flag) && !held.contains(code)
+            }
         case .keyDown: down = true
         case .keyUp: down = false
         default: return .pass
@@ -188,13 +193,15 @@ struct CapturedKeyboard {
            desktop.stage?.session?.readout.displayShortcut(code, flags: flags, repeated: repeated) == true {
             return true
         }
-        switch keyboard.route(type, code: code, flags: flags, repeated: repeated, switching: desktop.switchingDisplay) {
+        switch keyboard.route(type, code: code, flags: flags, repeated: repeated, switching: desktop.switchingDisplay,
+                              capsTap: desktop.supportsCapsTap) {
         case .pass: return false
         case .release:
             stage.stopCapture()
             return true
         case .send(let strokes):
-            for stroke in strokes { desktop.sendKey(stroke) }
+            let timestamp = Double(event.timestamp) / 1_000_000_000
+            for stroke in strokes { desktop.sendKey(stroke, timestamp: timestamp) }
             return true
         }
     }
